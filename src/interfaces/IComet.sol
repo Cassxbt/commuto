@@ -1,0 +1,26 @@
+// SPDX-License-Identifier: MIT
+pragma solidity ^0.8.29;
+
+interface IComet {
+    function baseToken() external view returns (address);
+
+    function supplyTo(address dst, address asset, uint256 amount) external;
+    function withdrawFrom(address src, address to, address asset, uint256 amount) external;
+
+    function allow(address manager, bool isAllowed) external;
+    function isAllowed(address owner, address manager) external view returns (bool);
+
+    function borrowBalanceOf(address account) external view returns (uint256);
+    function collateralBalanceOf(address account, address asset) external view returns (uint128);
+    function isBorrowCollateralized(address account) external view returns (bool);
+    function userBasic(address account)
+        external
+        view
+        returns (
+            int104 principal,
+            uint64 baseTrackingIndex,
+            uint64 baseTrackingAccrued,
+            uint16 assetsIn,
+            uint8 reserved
+        );
+}
