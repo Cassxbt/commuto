@@ -15,7 +15,7 @@ interface ICallbackProxy {
 /// pinned to it, then the Reactive contract pointed at Commuto. Funds both from the deployer.
 ///
 /// forge script script/Deploy.s.sol --broadcast --slow
-/// with REACTIVE_RPC, DEST_RPC, DEPLOYER_KEY, COMMUTO_OWNER, MORPHO, COMET, USDC, CALLBACK_PROXY,
+/// with REACTIVE_RPC, REACTIVE_CHAIN_ID, DEST_RPC, DEST_CHAIN_ID, DEPLOYER_KEY, COMMUTO_OWNER, MORPHO, COMET, USDC, CALLBACK_PROXY,
 /// COLLATERAL, ORACLE, IRM, LLTV, RATE_STEP_BPS, MIN_GAP_BLOCKS, RC_FUNDING, COMMUTO_FUNDING.
 contract Deploy is Script {
     function run() external returns (CommutoReactive rc, Commuto commuto) {
@@ -31,10 +31,13 @@ contract Deploy is Script {
 
         uint256 reactiveFork = vm.createFork(vm.envString("REACTIVE_RPC"));
         uint256 destFork = vm.createFork(vm.envString("DEST_RPC"));
+        // Not `block.chainid`: via-IR may move that read past a fork switch and record the wrong chain.
+        uint256 destChainId = vm.envUint("DEST_CHAIN_ID");
         vm.selectFork(destFork);
-        uint256 destChainId = block.chainid;
+        require(vm.getChainId() == destChainId, "DEST_RPC is not DEST_CHAIN_ID");
 
         vm.selectFork(reactiveFork);
+        require(vm.getChainId() == vm.envUint("REACTIVE_CHAIN_ID"), "REACTIVE_RPC is not REACTIVE_CHAIN_ID");
         vm.startBroadcast(key);
         rc = new CommutoReactive{value: vm.envUint("RC_FUNDING")}(
             destChainId, vm.envAddress("MORPHO"), marketId, vm.envUint("RATE_STEP_BPS"), vm.envUint("MIN_GAP_BLOCKS")
@@ -62,6 +65,7 @@ contract Deploy is Script {
         vm.startBroadcast(key);
         rc.setTarget(address(commuto));
         vm.stopBroadcast();
+        require(rc.destinationChainId() == destChainId && rc.commuto() == address(commuto), "miswired");
 
         console.log("CommutoReactive", address(rc));
         console.log("Commuto", address(commuto));
