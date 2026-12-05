@@ -5,3 +5,5 @@ broadcast/
 .keys/
 .review/
 test/scratch_*
+__pycache__/
+bench/results/*.err
