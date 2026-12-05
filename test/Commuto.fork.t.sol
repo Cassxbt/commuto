@@ -606,7 +606,7 @@ contract CommutoForkTest is Test {
         vm.stopPrank();
     }
 
-    function _refusalReason() internal returns (bytes memory) {
+    function _refusalReason() internal view returns (bytes memory) {
         Vm.Log[] memory logs = vm.getRecordedLogs();
         for (uint256 i; i < logs.length; ++i) {
             if (logs[i].emitter == address(commuto) && logs[i].topics[0] == Commuto.Refused.selector) {
