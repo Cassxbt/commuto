@@ -1,6 +1,17 @@
 // SPDX-License-Identifier: MIT
 pragma solidity ^0.8.29;
 
+struct AssetInfo {
+    uint8 offset;
+    address asset;
+    address priceFeed;
+    uint64 scale;
+    uint64 borrowCollateralFactor;
+    uint64 liquidateCollateralFactor;
+    uint64 liquidationFactor;
+    uint128 supplyCap;
+}
+
 interface IComet {
     function baseToken() external view returns (address);
 
@@ -14,6 +25,8 @@ interface IComet {
     function collateralBalanceOf(address account, address asset) external view returns (uint128);
     function isBorrowCollateralized(address account) external view returns (bool);
     function getUtilization() external view returns (uint256);
+    /// Reverts `BadAsset` for anything Comet does not accept as collateral.
+    function getAssetInfoByAddress(address asset) external view returns (AssetInfo memory);
     function totalBorrow() external view returns (uint256);
     function totalSupply() external view returns (uint256);
     /// Borrow rate per second, in WAD.

@@ -157,6 +157,19 @@ contract MoverForkTest is Test {
         new MoverHarness(address(MORPHO), address(COMET), USDC, listed);
     }
 
+    function test_constructorRejectsCollateralCometDoesNotTake() public {
+        MarketParams[] memory listed = new MarketParams[](1);
+        listed[0] = mp;
+        listed[0].collateralToken = address(0xdead);
+        vm.expectRevert(Mover.InvalidConfig.selector);
+        new MoverHarness(address(MORPHO), address(COMET), USDC, listed);
+
+        // tBTC is listed on Base Comet with a zero supply cap and borrow factor.
+        listed[0].collateralToken = 0x236aa50979D5f3De3Bd1Eeb40E81137F22ab794b;
+        vm.expectRevert(Mover.InvalidConfig.selector);
+        new MoverHarness(address(MORPHO), address(COMET), USDC, listed);
+    }
+
     function test_constructorRejectsEmptyListAndWrongBase() public {
         vm.expectRevert(Mover.InvalidConfig.selector);
         new MoverHarness(address(MORPHO), address(COMET), USDC, new MarketParams[](0));

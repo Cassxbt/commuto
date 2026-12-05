@@ -2,7 +2,7 @@
 pragma solidity ^0.8.29;
 
 import {IMorpho, IMorphoFlashLoanCallback, IOracle, MarketParams} from "./interfaces/IMorpho.sol";
-import {IComet} from "./interfaces/IComet.sol";
+import {AssetInfo, IComet} from "./interfaces/IComet.sol";
 import {IERC20} from "./interfaces/IERC20.sol";
 
 /// @notice Moves a borrower's whole USDC loan and its collateral between a Morpho Blue market and
@@ -44,8 +44,19 @@ abstract contract Mover is IMorphoFlashLoanCallback {
         comet = IComet(comet_);
         usdc = usdc_;
         for (uint256 i; i < listed.length; ++i) {
-            if (listed[i].loanToken != usdc_) revert InvalidConfig();
+            if (listed[i].loanToken != usdc_ || !_isCometCollateral(comet_, listed[i].collateralToken)) {
+                revert InvalidConfig();
+            }
             markets[keccak256(abi.encode(listed[i]))] = listed[i];
+        }
+    }
+
+    function _isCometCollateral(address comet_, address token) private view returns (bool) {
+        try IComet(comet_).getAssetInfoByAddress(token) returns (AssetInfo memory info) {
+            // Listed is not enough: a zero cap or zero borrow factor means Comet takes none of it.
+            return info.asset == token && info.supplyCap > 0 && info.borrowCollateralFactor > 0;
+        } catch {
+            return false;
         }
     }
 
