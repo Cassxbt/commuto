@@ -4,15 +4,15 @@
 
 Track: **Set It and Forget It**, Reactive Omni Buildathon. Status: live on Reactive Lasna and Base Sepolia, where it refused, backed off, then moved a real test loan; Base mainnet run with a real loan pending (see [Proof](#proof)).
 
-`forge test`: 79 tests, including the whole loop on a Base mainnet fork through Reactive's own Omni test library.
+`forge test`: 81 tests, including the whole loop on a Base mainnet fork through Reactive's own Omni test library.
 
 ## Why it exists
 
-Borrow rates on small lending markets spike. On 2026-12-04 the Morpho wstETH/USDC market on Base reached 99% utilization and 20.2% APY. At the same moment Compound v3 USDC charged 3.4%. A borrower who is asleep keeps paying the spike.
+Borrow rates on small lending markets spike. On 2026-12-04 the Morpho wstETH/USDC market on Base reached 99% utilization and an 18.4% borrow APR. At the same moment Compound v3 USDC charged about 3% APR. A borrower who is asleep keeps paying the spike.
 
 The fix today is a bot on a server with a hot key that can move your loan. Commuto replaces that bot with a Reactive contract. There is no server and no key. The only caller Commuto accepts is that contract, through Reactive's callback proxy.
 
-Averages are a different story. Over the 41 days to 2026-12-04, the average borrow rates were nearly equal (Morpho 5.60%, Comet 5.57%). Commuto's value is avoiding spikes, not a steady discount. It holds still unless the other venue stays cheaper for your chosen time.
+Averages are a different story: most of the time the two venues sit close together, and spikes last hours, not weeks. Commuto's value is avoiding spikes, not a steady discount. It holds still unless the other venue stays cheaper for your chosen time.
 
 ## Proof
 
@@ -22,9 +22,11 @@ Averages are a different story. Over the 41 days to 2026-12-04, the average borr
 |---|---|---|
 | CommutoReactive | Lasna 5318007 | [`0x116db7F3C88C5877013C13C6A7Bed499FC524A6a`](https://lasna.reactscan.net/address/0x116db7F3C88C5877013C13C6A7Bed499FC524A6a) |
 | Commuto | Base Sepolia 84532 | [`0x3570944D9C03d545aB2C05883777E8Ebd26796Cd`](https://sepolia.basescan.org/address/0x3570944D9C03d545aB2C05883777E8Ebd26796Cd) |
-| Loan | Base Sepolia | 5 USDC borrowed on Comet against 0.01 WETH; Morpho WETH/USDC market `0x8de7f457...d434` |
+| Loan | Base Sepolia | 5 USDC borrowed on Comet against 0.01 WETH; Morpho WETH/USDC market `0x8de7f457...f434` |
 
-Every check Commuto ran, in order. Each row is one Reactive callback; the Lasna side shows the matching request.
+These testnet contracts were deployed during development, before two later safety changes: the LTV cap on the outward leg and the deploy-time checks. Mainnet runs the latest commit.
+
+Every check from setup to the move, in order. Each row is one Reactive callback; heartbeat checks continue after it.
 
 | # | Outcome | Rates (current -> other, loan added) | Base Sepolia tx |
 |---|---|---|---|
@@ -41,7 +43,16 @@ Every check Commuto ran, in order. Each row is one Reactive callback; the Lasna 
 
 Check 11 came from the rate trigger: the move's own Morpho accrual woke the Reactive contract once, and Commuto correctly stayed put.
 
-Latency, Morpho rate event to Commuto's receipt, measured on Base Sepolia's own millisecond clock: median 1.5 s, range 0.8-5.2 s, n = 8. Heartbeats cross Lasna's whole-second clock, so we report only the rate path.
+Latency, from the Morpho rate event to Commuto's receipt, both on Base Sepolia's own millisecond clock (`timestampMs`):
+
+| Deployment | Samples (s) |
+|---|---|
+| Pair 2, busier USDC market `0x8229e714...5182`, RC `0x39d12c72...e37F` (retired) | 0.8, 0.8, 1.4, 1.4, 1.6, 1.6, 1.6 |
+| Pair 3, the table above, RC `0x116db7F3...4A6a` | 5.2 (check 11) |
+
+Median 1.5 s, n = 8. Heartbeats cross Lasna's whole-second clock, so we report only the rate path.
+
+A polling keeper is the baseline: [`bench/poller.py`](bench/poller.py) polls a market every 15 s or 60 s and records how long it took to notice each rate change, on the chain's own clock. The mainnet comparison will appear here.
 
 ### Base mainnet with a real loan
 
@@ -92,7 +103,7 @@ Tests pin the unhappy paths as well as the happy ones:
 - debt is never concentrated onto fewer collaterals;
 - a refusal leaves a receipt and backs off;
 - a rogue Reactive contract cannot even arm the timer;
-- a check never emits the Morpho event that would re-trigger it;
+- a routine check never emits the Morpho event that would re-trigger it (only a move does, once);
 - the requested callback gas covers a real move.
 
 ## Real vs simplified
@@ -104,8 +115,25 @@ Tests pin the unhappy paths as well as the happy ones:
 | Moves on a live mainnet loan | Pending: Base mainnet run |
 | Aave v3 | Not a venue yet |
 | Positions above ~80% LTV | Cannot move to Comet (borrow factor 0.80). Commuto saves on rates; it is not a liquidation rescue |
-| Callback billing | The proxy bills Commuto for every delivered callback, including one it rejects. Keep a few days of Base ETH on it; the owner can `withdraw` |
+| Callback billing | The proxy bills Commuto for every delivered callback, including one it rejects. Fund Commuto with a plain transfer (the deploy script does); the owner can `withdraw` it |
 | Scope | One owner, one market, one Commuto per deployment |
+
+## Risks
+
+- **Unaudited and immutable.** Use a wallet that holds only the loan, and keep the loan small.
+- **Account-wide approvals.** Morpho `setAuthorization` and Comet `allow` let Commuto act on every position of that wallet, not just this loan. Commuto only ever touches the one market listed at deploy, but the approval itself is broad.
+- **LTV cap.** `maxLtv` caps where a move may land, on both venues. It must sit at least 5 points under both Morpho's LLTV and Comet's liquidation factor (0.80 at most for wstETH). Start at 65% LTV or lower.
+- **Trigger cost.** Anyone can make Morpho emit `AccrueInterest`, and the Reactive contract pays for every delivered event even when it ignores it. If that happens, `setFeeds(true, false)` keeps only the heartbeat.
+- **Callback proxy.** Reactive's Base callback proxy is upgradeable by its owner. The worst it can do is send extra checks and charge Commuto's ETH balance, so keep that balance small.
+- **Sampled hold.** The spread is sampled on each check (about every 13 minutes), not watched continuously.
+- **Unfunded means stalled.** If Commuto's balance runs out, the proxy records a debt and stops delivering checks. `coverDebt()` after a top-up resumes them.
+
+## Runbook
+
+1. Deploy both contracts: copy `deploy/base-mainnet.env.example` to `.env`, set `COMMUTO_OWNER` to the loan wallet, then `forge script script/Deploy.s.sol --broadcast --slow --account <keystore>`. The script checks the chain ids, the market and the wiring, and funds both contracts.
+2. From the loan wallet: `Morpho.setAuthorization(commuto, true)`, `Comet.allow(commuto, true)`, then `Commuto.register(marketId, maxLtv, minSpreadBps, minHold, maxDebt)`.
+3. Watch `Checked` events on Commuto; `quote()` shows what it sees.
+4. To stop: `Commuto.revoke()`, then `setAuthorization(commuto, false)` and `allow(commuto, false)`, then `withdraw` the ETH. On Reactive, `setFeeds(false, false)` and `withdraw`.
 
 ## Layout
 
@@ -114,6 +142,8 @@ src/Mover.sol             flash-loan move between Morpho and Comet
 src/Commuto.sol           Base destination: quote, timer, receipts, backoff
 src/CommutoReactive.sol   Reactive contract: heartbeat and rate trigger
 script/Deploy.s.sol       deploys both, in the only order that works, and checks the wiring
+deploy/                   settings for Base mainnet and for the testnet run
+bench/poller.py           polling-keeper baseline
 test/                     fork, edge, unit and end-to-end tests
 ```
 
