@@ -11,6 +11,12 @@ import {IIrm, IMorpho, Market, MarketParams} from "../src/interfaces/IMorpho.sol
 import {IComet} from "../src/interfaces/IComet.sol";
 import {IERC20} from "../src/interfaces/IERC20.sol";
 
+interface IMorphoSupply {
+    function supply(MarketParams memory, uint256 assets, uint256 shares, address onBehalf, bytes memory data)
+        external
+        returns (uint256, uint256);
+}
+
 interface ICometSupply {
     function supply(address asset, uint256 amount) external;
     function withdraw(address asset, uint256 amount) external;
@@ -231,6 +237,7 @@ contract CommutoForkTest is Test {
             assertEq(_check(), Commuto.Outcome.Refused);
             (, uint40 retryAfter,) = commuto.state();
             uint256 wait = retryAfter - block.timestamp;
+            // forge-lint: disable-next-line(incorrect-shift)
             assertEq(wait, 1 hours << (i < 5 ? i : 5));
             skip(wait);
         }
@@ -278,6 +285,7 @@ contract CommutoForkTest is Test {
         uint256 exact = _debtWhenMoving();
         uint256 snap = vm.snapshotState();
 
+        // forge-lint: disable-next-line(unsafe-typecast)
         _registerCap(uint128(exact - 1));
         _check();
         skip(MIN_HOLD);
@@ -286,6 +294,7 @@ contract CommutoForkTest is Test {
         assertEq(_check(), Commuto.Outcome.Refused);
 
         vm.revertToState(snap);
+        // forge-lint: disable-next-line(unsafe-typecast)
         _registerCap(uint128(exact));
         _check();
         skip(MIN_HOLD);
@@ -332,6 +341,85 @@ contract CommutoForkTest is Test {
         commuto.withdraw(0.4 ether);
         assertEq(owner.balance, 0.4 ether);
         assertEq(address(commuto).balance, 0.6 ether);
+    }
+
+    /// `_check` sees the spread on Morpho's pre-accrual quote; `execute` re-quotes after accruing and
+    /// refuses. The refusal rolls the accrual back with it, so nothing feeds the rate trigger.
+    function test_aSpreadGoneAfterAccrualIsRefused() public {
+        _check();
+        skip(MIN_HOLD);
+        (,,, uint256 destinationApr,) = commuto.quote();
+        bytes[] memory rates = new bytes[](2);
+        // forge-lint: disable-next-line(unsafe-typecast)
+        rates[0] = abi.encode(uint64(destinationApr / 365 days));
+        rates[1] = abi.encode(uint64(0.5e18 / uint256(365 days)));
+        vm.mockCalls(address(COMET), abi.encodeWithSelector(IComet.getBorrowRate.selector), rates);
+        (,,,, uint128 lastUpdate,) = MORPHO.market(marketId);
+
+        vm.recordLogs();
+        assertEq(_check(), Commuto.Outcome.Refused);
+        bytes memory reason = _refusalReason();
+        // forge-lint: disable-next-line(unsafe-typecast)
+        assertEq(bytes4(reason), Commuto.SpreadGone.selector);
+        (,,,, uint128 lastUpdateAfter,) = MORPHO.market(marketId);
+        assertEq(lastUpdateAfter, lastUpdate, "accrual rolled back");
+        (, uint128 shares,) = MORPHO.position(marketId, owner);
+        assertGt(shares, 0, "still on Morpho");
+    }
+
+    /// Quoting Morpho as a destination prices the loan at this instant. Hours without a Morpho
+    /// transaction must not shift the quote, as replaying the stale interval would.
+    /// Real IRM, no mocks on Morpho: after 72 idle hours at 50% utilization, the pre-accrual average
+    /// clears the threshold but the post-accrual rate leaves a spread under `minSpreadBps`. The move
+    /// is refused, and only disarms: no escalating backoff for a spread that closed.
+    function test_aThinSpreadAfterRealAccrualDisarms() public {
+        _setMorphoUtilizationBps(5000);
+        skip(72 hours);
+        (,, uint256 averaged,,) = commuto.quote();
+        _setCometApr(averaged - 55e14);
+        assertEq(_check(), Commuto.Outcome.Armed, "the pre-accrual average clears 50 bps");
+        skip(MIN_HOLD);
+
+        vm.recordLogs();
+        assertEq(_check(), Commuto.Outcome.Refused, "the post-accrual rate does not");
+        assertEq(bytes4(_refusalReason()), Commuto.SpreadGone.selector);
+        (uint40 spreadSince, uint40 retryAfter, uint8 refusals) = commuto.state();
+        assertEq(spreadSince, 0, "disarmed");
+        assertEq(refusals, 0, "not counted as a fault");
+        assertEq(retryAfter, block.timestamp + commuto.RETRY_DELAY());
+    }
+
+    function test_destinationQuoteIgnoresTheStaleInterval() public {
+        _check();
+        skip(MIN_HOLD);
+        assertEq(_check(), Commuto.Outcome.Moved);
+        (bool onMorpho,,, uint256 fresh,) = commuto.quote();
+        assertFalse(onMorpho);
+
+        skip(24 hours);
+        (,,, uint256 stale,) = commuto.quote();
+        assertApproxEqRel(stale, fresh, 0.001e18, "a day of silence leaves the quote alone");
+
+        uint256 debt = COMET.borrowBalanceOf(owner);
+        Market memory m;
+        (m.totalSupplyAssets, m.totalSupplyShares, m.totalBorrowAssets, m.totalBorrowShares, m.lastUpdate, m.fee) =
+            MORPHO.market(marketId);
+        // forge-lint: disable-next-line(unsafe-typecast)
+        m.totalBorrowAssets += uint128(debt);
+        m.lastUpdate = uint128(block.timestamp);
+        assertEq(stale, IIrm(mp.irm).borrowRateView(mp, m) * 365 days, "the instantaneous rate");
+    }
+
+    function test_constructorRejectsZeroAddresses() public {
+        MarketParams[] memory listed = new MarketParams[](1);
+        listed[0] = mp;
+        IPayable proxy = IPayable(payable(CALLBACK_PROXY));
+        vm.expectRevert(Mover.InvalidConfig.selector);
+        new Commuto(address(MORPHO), address(COMET), USDC, listed, proxy, reactive, address(0));
+        vm.expectRevert(Mover.InvalidConfig.selector);
+        new Commuto(address(MORPHO), address(COMET), USDC, listed, proxy, address(0), owner);
+        vm.expectRevert(Mover.InvalidConfig.selector);
+        new Commuto(address(MORPHO), address(COMET), USDC, listed, IPayable(payable(address(0))), reactive, owner);
     }
 
     function test_protocolRevocationIsRefusedEarly() public {
@@ -387,6 +475,22 @@ contract CommutoForkTest is Test {
         skip(MIN_HOLD);
         vm.prank(CALLBACK_PROXY);
         assertEq(commuto.check{gas: 1_500_000 - 130_000}(reactive), Commuto.Outcome.Moved);
+    }
+
+    /// The gate is only honest if it is enough: at the least gas that gets past `LowGas`, the move succeeds.
+    function test_whateverPassesTheGasGateCanMove() public {
+        _check();
+        skip(MIN_HOLD);
+        uint256 gas = commuto.MOVE_GAS();
+        Commuto.Outcome outcome = Commuto.Outcome.LowGas;
+        while (outcome == Commuto.Outcome.LowGas) {
+            gas += 2_000;
+            uint256 snap = vm.snapshotState();
+            vm.prank(CALLBACK_PROXY);
+            outcome = commuto.check{gas: gas}(reactive);
+            vm.revertToState(snap);
+        }
+        assertEq(outcome, Commuto.Outcome.Moved, "the first delivery past the gate moved");
     }
 
     function test_lowGasSkipsWithoutCooldown() public {
@@ -499,6 +603,34 @@ contract CommutoForkTest is Test {
         vm.expectRevert(Commuto.InvalidSettings.selector);
         c.register(cbId, 0.73e18, MIN_SPREAD_BPS, MIN_HOLD, MAX_DEBT);
         c.register(cbId, 0.72e18, MIN_SPREAD_BPS, MIN_HOLD, MAX_DEBT);
+        vm.stopPrank();
+    }
+
+    function _refusalReason() internal returns (bytes memory) {
+        Vm.Log[] memory logs = vm.getRecordedLogs();
+        for (uint256 i; i < logs.length; ++i) {
+            if (logs[i].emitter == address(commuto) && logs[i].topics[0] == Commuto.Refused.selector) {
+                return abi.decode(logs[i].data, (bytes));
+            }
+        }
+        revert("no refusal");
+    }
+
+    function _setCometApr(uint256 apr) internal {
+        // forge-lint: disable-next-line(unsafe-typecast)
+        uint64 perSecond = uint64(apr / 365 days);
+        vm.mockCall(address(COMET), abi.encodeWithSelector(IComet.getBorrowRate.selector), abi.encode(perSecond));
+    }
+
+    /// Supplies to the Morpho market until its utilization falls to `bps`.
+    function _setMorphoUtilizationBps(uint256 bps) internal {
+        (uint128 supplied,, uint128 borrowed,,,) = MORPHO.market(marketId);
+        uint256 amount = uint256(borrowed) * 10_000 / bps - supplied;
+        address lender = makeAddr("morphoLender");
+        deal(USDC, lender, amount);
+        vm.startPrank(lender);
+        IERC20(USDC).approve(address(MORPHO), amount);
+        IMorphoSupply(address(MORPHO)).supply(mp, amount, 0, lender, "");
         vm.stopPrank();
     }
 

@@ -46,8 +46,9 @@ contract Commuto is Mover, AbstractCallback {
     uint256 public constant MAX_BACKOFF_DOUBLINGS = 5;
     uint256 public constant MAX_BACKOFF = RETRY_DELAY << MAX_BACKOFF_DOUBLINGS;
     uint256 public constant MOVE_LOCKOUT = 6 hours;
-    /// The worst measured attempt uses ~555k inside `execute`; with 63/64 forwarding this leaves ~130k spare.
-    uint256 public constant MOVE_GAS = 700_000;
+    /// The worst measured move uses ~676k inside `execute`, including the post-accrual re-quote and
+    /// Comet's price reads; this leaves ~110k spare after 63/64 forwarding.
+    uint256 public constant MOVE_GAS = 800_000;
     uint256 private constant ONE_BP = 1e14;
 
     address public immutable owner;
@@ -66,6 +67,7 @@ contract Commuto is Mover, AbstractCallback {
     error InvalidSettings();
     error MissingAuthorization();
     error DebtAboveCap(uint256 debt, uint256 cap);
+    error SpreadGone(uint256 currentApr, uint256 destinationApr);
 
     modifier onlyOwner() {
         if (msg.sender != owner) revert OnlyOwner();
@@ -81,6 +83,9 @@ contract Commuto is Mover, AbstractCallback {
         address reactiveContract,
         address owner_
     ) Mover(morpho_, comet_, usdc_, listed) AbstractCallback(callbackProxy, reactiveContract) {
+        if (owner_ == address(0) || address(callbackProxy) == address(0) || reactiveContract == address(0)) {
+            revert InvalidConfig();
+        }
         owner = owner_;
     }
 
@@ -150,6 +155,13 @@ contract Commuto is Mover, AbstractCallback {
         uint256 owed = _debt(s.marketId, toComet);
         if (owed > s.maxDebt) revert DebtAboveCap(owed, s.maxDebt);
 
+        // `_check` quoted Morpho before accrual; with the market now current the quote is exact,
+        // so a move that would no longer pay is refused here.
+        (,, uint256 currentApr, uint256 destinationApr, bool feasible) = quote();
+        if (!feasible || currentApr < destinationApr + uint256(s.minSpreadBps) * ONE_BP) {
+            revert SpreadGone(currentApr, destinationApr);
+        }
+
         (uint256 debt, uint256 collateral) =
             toComet ? _morphoToComet(s.marketId, owner, s.maxLtv) : _cometToMorpho(s.marketId, owner, s.maxLtv);
         emit Moved(toComet, debt, collateral);
@@ -157,7 +169,9 @@ contract Commuto is Mover, AbstractCallback {
 
     /// The APR the loan pays now, and the APR the other venue would charge with this loan added,
     /// both in WAD. `feasible` is false when the other venue lacks the cash to take the loan.
-    /// Uses Morpho's last-updated totals, so it excludes interest accrued since then.
+    /// On Morpho the current APR is the IRM's average since the market last updated. Priced as a
+    /// destination, Morpho is quoted at that instant: the stored rate target with this loan added,
+    /// not that utilization replayed over the whole stale interval. `execute` re-quotes after accrual.
     function quote()
         public
         view
@@ -183,7 +197,10 @@ contract Commuto is Mover, AbstractCallback {
             uint256 borrowed = m.totalBorrowAssets + debt;
             feasible = borrowed <= m.totalSupplyAssets;
             if (feasible) {
-                m.totalBorrowAssets = uint128(borrowed);
+                // forge-lint: disable-next-line(unsafe-typecast)
+                m.totalBorrowAssets = uint128(borrowed); // borrowed <= totalSupplyAssets, a uint128
+                // forge-lint: disable-next-line(unsafe-typecast)
+                m.lastUpdate = uint128(block.timestamp);
                 destinationApr = IIrm(mp.irm).borrowRateView(mp, m) * 365 days;
             }
         }
@@ -203,6 +220,7 @@ contract Commuto is Mover, AbstractCallback {
             st.spreadSince = 0;
             outcome = Outcome.Held;
         } else if (st.spreadSince == 0) {
+            // forge-lint: disable-next-line(unsafe-typecast)
             st.spreadSince = uint40(block.timestamp);
             outcome = Outcome.Armed;
         } else if (block.timestamp < uint256(st.spreadSince) + settings.minHold) {
@@ -221,15 +239,27 @@ contract Commuto is Mover, AbstractCallback {
         try this.execute() {
             st.spreadSince = 0;
             st.refusals = 0;
+            // forge-lint: disable-next-line(unsafe-typecast)
             st.retryAfter = uint40(block.timestamp + MOVE_LOCKOUT);
             return Outcome.Moved;
         } catch (bytes memory reason) {
+            emit Refused(reason);
+            // The spread closing at the last moment is not a fault: disarm and look again, without
+            // escalating. The refusal rolled the accrual back, so a stale quote can recur; the fixed
+            // delay bounds that.
+            // forge-lint: disable-next-line(unsafe-typecast)
+            if (bytes4(reason) == SpreadGone.selector) {
+                st.spreadSince = 0;
+                // forge-lint: disable-next-line(unsafe-typecast)
+                st.retryAfter = uint40(block.timestamp + RETRY_DELAY);
+                return Outcome.Refused;
+            }
             // A refusal long after the last one starts the backoff over.
             if (block.timestamp >= uint256(st.retryAfter) + MAX_BACKOFF) st.refusals = 0;
             uint256 doublings = st.refusals < MAX_BACKOFF_DOUBLINGS ? st.refusals : MAX_BACKOFF_DOUBLINGS;
             if (st.refusals < type(uint8).max) ++st.refusals;
+            // forge-lint: disable-next-line(unsafe-typecast)
             st.retryAfter = uint40(block.timestamp + (RETRY_DELAY << doublings));
-            emit Refused(reason);
             return Outcome.Refused;
         }
     }
