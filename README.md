@@ -2,7 +2,7 @@
 
 **Keeps your USDC loan at the cheaper lender, on its own.** When Morpho's borrow rate spikes above Compound v3's and stays there, Commuto moves your whole loan and its collateral in one transaction, and back again when Morpho is cheaper. You keep custody throughout.
 
-> No bot, no server, no key. A Reactive contract is the only thing that can move your loan.
+> No bot, no server, no hot key. While you are away, a Reactive contract is the only thing that can make Commuto act.
 
 | | |
 |---|---|
@@ -10,8 +10,9 @@
 | Reactive contract | [`0x4E8336D49e3A988C5F9ECC3F2bC05E814238F087`](https://lasna.reactscan.net/address/0x4E8336D49e3A988C5F9ECC3F2bC05E814238F087) on Reactive Lasna (5318007) |
 | Commuto | [`0xbDCaa73A0F346Bc1727F2cF519a7f390DcD39c86`](https://sepolia.basescan.org/address/0xbDCaa73A0F346Bc1727F2cF519a7f390DcD39c86) on Base Sepolia (84532) |
 | A move | Morpho -> Compound after a rate spike, live: see [Evidence](#evidence) |
-| A refusal | [`Refused: DebtAboveCap`](https://sepolia.basescan.org/tx/0x0a549a484fab10be7f83086ea1c4812fd4c0f8252dde4561333a3a1d9a7e6656), then a doubling backoff |
-| Source | Both contracts verified on Sourcify, [exact match](https://sourcify.dev/server/v2/contract/84532/0xbDCaa73A0F346Bc1727F2cF519a7f390DcD39c86) |
+| A refusal | [`Refused: DebtAboveCap`](https://sepolia.basescan.org/tx/0x0a549a484fab10be7f83086ea1c4812fd4c0f8252dde4561333a3a1d9a7e6656) (pair 3, retired), then a doubling backoff |
+| Source | Exact match on Sourcify: [Commuto](https://repo.sourcify.dev/84532/0xbDCaa73A0F346Bc1727F2cF519a7f390DcD39c86), [Reactive contract](https://repo.sourcify.dev/5318007/0x4E8336D49e3A988C5F9ECC3F2bC05E814238F087) |
+| Judge console | [cassxbt.github.io/commuto](https://cassxbt.github.io/commuto/): live state, every claim re-checked in your browser, and seven attacks you can fire |
 | Verify, no wallet | `node scripts/verify.mjs` re-reads every row of this README from both chains |
 | Demo video | (link added at submission) |
 
@@ -27,7 +28,7 @@ Most of the time the two lenders sit close together; spikes last hours, not week
 
 ## Why Reactive is load-bearing
 
-Without Reactive there is no Commuto. `Commuto.check` accepts exactly one caller: Reactive's callback proxy, delivering for exactly one Reactive contract (`onlyServiceProvider` + `onlyCallbackSender`). Nothing else, including the owner, can make Commuto move a loan on its own. The Reactive contract is the watcher: it subscribes to Morpho's `AccrueInterest` for one market on Base Sepolia and to Reactive's own Cron1000 heartbeat, and it decides when a check is worth paying for.
+Without Reactive there is nothing watching while you sleep. `Commuto.check` accepts exactly one caller: Reactive's callback proxy, delivering for exactly one Reactive contract (`onlyServiceProvider` + `onlyCallbackSender`). The owner can run the same gated check by hand with `poke()`, as a manual fallback; nothing else can make Commuto act. The Reactive contract is the watcher: it subscribes to Morpho's `AccrueInterest` for one market on Base Sepolia and to Reactive's own Cron1000 heartbeat, and it decides when a check is worth paying for.
 
 ```mermaid
 flowchart LR
@@ -55,7 +56,7 @@ flowchart LR
 
 A move happens only if every gate passes. Each check leaves a `Checked` receipt; a failed move leaves `Refused(reason)`.
 
-0. **Only Reactive.** The call comes through the callback proxy, for the one Reactive contract pinned at deploy.
+0. **Only Reactive.** The call comes through the callback proxy, for the one Reactive contract pinned at deploy. The owner's manual `poke()` runs the same gates.
 1. **Authorized.** The owner still has Commuto approved on Morpho and Compound.
 2. **Debt cap.** The exact debt, after accrual, is at or under the owner's `maxDebt`.
 3. **Pays after impact.** The other lender's rate is quoted with this loan added, and must beat the current rate by `minSpreadBps`.
@@ -120,19 +121,19 @@ Latency is from the Morpho event to Commuto's callback, both on Base Sepolia's m
 
 Median 1.4 s, n = 11. Heartbeat checks cross Lasna's whole-second clock, so only the rate path is timed.
 
-The baseline is [`bench/poller.py`](bench/poller.py), a keeper that polls the market every 15 s or 60 s. On the same event as pair 4 row 3, Commuto answered in 2.2 s; the 15-second poller noticed after 14 s and the 60-second one after 57 s. On a Base mainnet market over one day, their medians were 7.5 s (n = 20) and 37.5 s (n = 18), about half the polling period, as expected. A poller's speed is bought with requests; Commuto's comes from the trigger.
+The baseline is [`bench/poller.py`](bench/poller.py), a keeper that polls the market every 15 s or 60 s. On the same event as pair 4 row 3, Commuto answered in 2.2 s; the 15-second poller noticed after 14 s and the 60-second one after 57 s. On a Base mainnet market over one day, their medians were 6.5 s (n = 26) and 39 s (n = 25), about half the polling period, as expected; one row in each file (307 s and 319 s) is a network outage on the polling machine and is excluded. The raw rows are in [`bench/results/`](bench/results/). A poller's speed is bought with requests; Commuto's comes from the trigger.
 
 ## Verify it yourself
 
 ```bash
 git clone --recursive https://github.com/Cassxbt/commuto && cd commuto
 node scripts/verify.mjs                                     # no wallet, no install
-BASE_RPC=https://mainnet.base.org forge test                # 90 tests
+BASE_RPC=https://base-rpc.publicnode.com forge test         # 90 tests; any archive RPC for Base works
 ```
 
 `verify.mjs` reports each claim as `confirmed`, `failed`, `unavailable` (the RPC could not answer) or `reported` (nothing on-chain to check). It exits 1 on a failed claim and 2 if one could not be checked, so a stale README fails it. It also checks the wiring between the two contracts and their Sourcify verification.
 
-The tests need a Base RPC that serves state at the pinned block 66,105,000. They run the whole loop on a Base mainnet fork through Reactive's own Omni test library: real Morpho, real Compound, the real system contract and callback proxy. They pin the unhappy paths as well as the happy ones:
+The tests need a Base RPC that serves state at the pinned block 66,105,000; `https://mainnet.base.org` also works while that block is recent. They run the whole loop on a Base mainnet fork through Reactive's own Omni test library: real Morpho, real Compound, the real system contract and callback proxy. They pin the unhappy paths as well as the happy ones:
 
 - an attacker-built Morpho market, and collateral Compound cannot take, are refused at deploy;
 - dust cannot block a move, and debt is never concentrated onto fewer collaterals;
@@ -164,7 +165,7 @@ The tests need a Base RPC that serves state at the pinned block 66,105,000. They
 | The rate spike in pair 4 | Made by our second test wallet; Base Sepolia's market is too quiet to spike on its own |
 | Mainnet | Not deployed. `deploy/base-mainnet.env.example` holds the settings |
 | Aave v3 | Not a lender yet |
-| Positions above ~80% LTV | Cannot land on Compound (borrow factor 0.80). Commuto saves on rates; it is not a liquidation rescue |
+| Positions near Compound's borrow factor | Cannot land on Compound (0.80 for wstETH on Base, 0.775 for WETH on Base Sepolia). Commuto saves on rates; it is not a liquidation rescue |
 | Scope | One owner, one market, one Commuto per deployment |
 
 ## What it costs
@@ -172,8 +173,8 @@ The tests need a Base RPC that serves state at the pinned block 66,105,000. They
 Each delivered check is paid twice: in REACT by the Reactive contract on Lasna, and in ETH by Commuto on Base, through Reactive's callback proxy.
 
 - **Measured on testnet:** pair 3's Reactive contract spent about 1.1 lREACT a day, almost all of it on heartbeats.
-- **Estimated for Base mainnet** at 0.0145 gwei (2026-12-05): a routine check costs Commuto about 0.0000024 ETH. With the heartbeat on, about 110 checks a day, that is roughly $1 a day. With only the rate trigger, checks happen when the rate moves, roughly $0.10-0.30 a day.
-- **Against a spike:** 15 points of APR on a $50,000 loan is $20.50 a day. One day of avoided spike pays for about three weeks of heartbeat. On a $1,000 loan the heartbeat costs more than it saves, so small loans should run the rate trigger only (`setFeeds(false, true)`).
+- **Estimated for Base mainnet** at 0.0145 gwei and ETH at about $1,330 (2026-12-05): a routine check costs Commuto about 0.0000024 ETH. With the heartbeat on, about 110 checks a day, that is about 0.00026 ETH, roughly $0.35 a day, plus about 1.4 REACT. With only the rate trigger, checks happen only when the rate moves.
+- **Against a spike:** 15 points of APR on a $50,000 loan is $20.50 a day. One day of avoided spike pays for about eight weeks of heartbeat. On a $1,000 loan the heartbeat costs more than it saves, so small loans should run the rate trigger only (`setFeeds(false, true)`).
 
 ## Risks
 
@@ -201,6 +202,8 @@ src/Commuto.sol           Base destination: quote, gates, receipts, backoff
 src/CommutoReactive.sol   Reactive contract: heartbeat and rate trigger
 script/Deploy.s.sol       deploys both, in the only order that works, and checks the wiring
 scripts/verify.mjs        re-checks this README against both chains
+scripts/evidence.py       writes the judge console's evidence from this README
+docs/                     the judge console: overview, live console, proof, attacks, how it works
 deploy/                   settings for the testnet run and for Base mainnet
 bench/poller.py           the polling-keeper baseline
 test/                     fork, edge, unit and end-to-end tests
