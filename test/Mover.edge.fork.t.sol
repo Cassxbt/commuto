@@ -168,6 +168,7 @@ contract MoverEdgeForkTest is Test {
                 assertTrue(ok, "moves at or below Comet's borrow factor");
             } else {
                 assertFalse(ok);
+                // forge-lint: disable-next-line(unsafe-typecast)
                 assertEq(bytes4(ret), COMET_NOT_COLLATERALIZED, "refused above it");
             }
             vm.revertToState(snap);
@@ -185,6 +186,38 @@ contract MoverEdgeForkTest is Test {
         mover.setMaxLtv(0.8e18);
         mover.morphoToComet(WST, borrower);
         assertEq(COMET.collateralBalanceOf(borrower, WSTETH), 1 ether);
+    }
+
+    /// Comet liquidates on its own feeds. If they price the collateral lower than Morpho's oracle,
+    /// the landing LTV is Comet's reading, and the cap applies to it.
+    function test_outwardCapUsesCometsPricesToo() public {
+        uint256 loan = _loanAt(WST, 1 ether, 0.7e18);
+        _open(borrower, WST, 1 ether, loan);
+        mover.setMaxLtv(0.75e18);
+        address feed = COMET.getAssetInfoByAddress(WSTETH).priceFeed;
+        uint256 price = COMET.getPrice(feed);
+
+        uint256 snap = vm.snapshotState();
+        vm.mockCall(address(COMET), abi.encodeCall(IComet.getPrice, (feed)), abi.encode(price * 90 / 100));
+        vm.expectPartialRevert(Mover.LtvAboveCap.selector);
+        mover.morphoToComet(WST, borrower);
+        vm.revertToState(snap);
+        vm.clearMockedCalls();
+
+        mover.morphoToComet(WST, borrower);
+        assertEq(COMET.collateralBalanceOf(borrower, WSTETH), 1 ether, "moves at Comet's real price");
+    }
+
+    /// The reverse disagreement: Comet prices the collateral higher, so Morpho's reading binds.
+    function test_outwardCapStillUsesMorphosOracle() public {
+        uint256 loan = _loanAt(WST, 1 ether, 0.7e18);
+        _open(borrower, WST, 1 ether, loan);
+        mover.setMaxLtv(0.65e18);
+        address feed = COMET.getAssetInfoByAddress(WSTETH).priceFeed;
+        uint256 price = COMET.getPrice(feed);
+        vm.mockCall(address(COMET), abi.encodeCall(IComet.getPrice, (feed)), abi.encode(price * 120 / 100));
+        vm.expectPartialRevert(Mover.LtvAboveCap.selector);
+        mover.morphoToComet(WST, borrower);
     }
 
     function test_84pct_revertsNotCollateralized_andAtomic() public {

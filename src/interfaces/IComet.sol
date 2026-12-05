@@ -14,6 +14,10 @@ struct AssetInfo {
 
 interface IComet {
     function baseToken() external view returns (address);
+    function baseScale() external view returns (uint256);
+    function baseTokenPriceFeed() external view returns (address);
+    /// USD price with 8 decimals.
+    function getPrice(address priceFeed) external view returns (uint256);
 
     function supplyTo(address dst, address asset, uint256 amount) external;
     function withdrawFrom(address src, address to, address asset, uint256 amount) external;

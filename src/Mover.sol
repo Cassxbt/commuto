@@ -10,8 +10,8 @@ import {IERC20} from "./interfaces/IERC20.sol";
 /// custody: positions are opened on their behalf. Only Morpho markets fixed at deployment are accepted:
 /// borrower authorizations are not market-scoped, so a caller-chosen market (with its own oracle)
 /// would let anyone strand a borrower's collateral where it can be liquidated at will.
-/// Moves refuse to merge into existing Comet debt, and every move must land at or under `maxLtv`,
-/// priced by the Morpho market's oracle. Inheritors must source that cap from the borrower's own
+/// Moves refuse to merge into existing Comet debt, and every move must land at or under `maxLtv`:
+/// priced by the Morpho market's oracle, and on the way to Comet by Comet's own feeds too. Inheritors must source that cap from the borrower's own
 /// settings, never from a trigger.
 /// Neither check can be tripped by a third party: nobody else can create debt on a Comet account.
 abstract contract Mover is IMorphoFlashLoanCallback {
@@ -76,14 +76,18 @@ abstract contract Mover is IMorphoFlashLoanCallback {
         morpho.accrueInterest(mp);
         (, uint128 shares, uint128 posCollateral) = morpho.position(id, borrower);
         if (shares == 0) revert NoDebt();
-        // The whole position moves, so its LTV now is the LTV it lands at on Comet.
-        uint256 ltv = _morphoLtv(id, mp, borrower);
-        if (ltv > maxLtv) revert LtvAboveCap(ltv, maxLtv);
         (,, uint128 totalBorrowAssets, uint128 totalBorrowShares,,) = morpho.market(id);
 
         // Same rounding Morpho applies when repaying by shares, so the flash loan covers the debt exactly.
         debt = _toAssetsUp(shares, totalBorrowAssets, totalBorrowShares);
         collateral = posCollateral;
+
+        // The whole position moves. Comet liquidates on its own feeds, which can disagree with
+        // Morpho's oracle, so the landing LTV is the higher of the two readings.
+        uint256 ltv = _morphoLtv(id, mp, borrower);
+        uint256 cometLtv = _cometLtv(mp.collateralToken, debt, collateral);
+        if (cometLtv > ltv) ltv = cometLtv;
+        if (ltv > maxLtv) revert LtvAboveCap(ltv, maxLtv);
 
         activeLeg = MORPHO_TO_COMET;
         morpho.flashLoan(usdc, debt, abi.encode(mp, borrower, uint256(shares), collateral));
@@ -155,6 +159,16 @@ abstract contract Mover is IMorphoFlashLoanCallback {
         }
 
         _approve(usdc, address(morpho), assets);
+    }
+
+    /// Debt over collateral value at Comet's own prices, in WAD. Both feeds have 8 decimals.
+    function _cometLtv(address token, uint256 debt, uint256 collateral) private view returns (uint256) {
+        AssetInfo memory info = comet.getAssetInfoByAddress(token);
+        if (collateral == 0) return type(uint256).max;
+        // Comet's `getPrice` reverts on a non-positive feed answer, so a broken feed refuses the move.
+        uint256 collateralPrice = comet.getPrice(info.priceFeed);
+        uint256 basePrice = comet.getPrice(comet.baseTokenPriceFeed());
+        return debt * basePrice * info.scale * 1e18 / (collateral * collateralPrice * comet.baseScale());
     }
 
     function _toAssetsUp(uint256 shares, uint256 totalAssets, uint256 totalShares) private pure returns (uint256) {
