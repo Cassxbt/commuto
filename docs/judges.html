@@ -1,0 +1,145 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>Break it — Commuto</title>
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns=%22http://www.w3.org/2000/svg%22 viewBox=%220 0 32 32%22%3E%3Crect width=%2232%22 height=%2232%22 rx=%228%22 fill=%22%2308090b%22/%3E%3Ccircle cx=%229%22 cy=%2221%22 r=%223.5%22 fill=%22%235b8cff%22/%3E%3Ccircle cx=%2223%22 cy=%2221%22 r=%223.5%22 fill=%22%235b8cff%22/%3E%3Cpath d=%22M9 17.5C11 8 21 8 23 17.5%22 stroke=%22%23eef0f3%22 stroke-width=%222.2%22 fill=%22none%22/%3E%3C/svg%3E" />
+<link rel="stylesheet" href="assets/site.css" />
+<style>
+  .attacks { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 16px; }
+  .attack { padding: 24px; display: flex; flex-direction: column; gap: 14px; }
+  .attack .who { display: flex; justify-content: space-between; align-items: center; gap: 12px; }
+  .attack h3 { font-size: 19px; }
+  .attack p { margin: 0; color: var(--ink-2); font-size: 14.5px; }
+  .attack code { font: 500 12.5px/1.6 var(--mono); color: var(--ink-2); background: var(--bg); border: 1px solid var(--line); border-radius: 8px; padding: 10px 12px; display: block; overflow-x: auto; white-space: nowrap; }
+  .result { min-height: 54px; border-radius: 10px; padding: 14px 16px; font-size: 14px; line-height: 1.6; border: 1px dashed var(--line-2); color: var(--muted); }
+  .result.held { border-style: solid; border-color: rgba(63, 214, 155, 0.35); background: var(--ok-wash); color: var(--ink); }
+  .result.breach { border-style: solid; border-color: rgba(255, 93, 99, 0.45); background: var(--bad-wash); color: var(--ink); }
+  .result .mono { color: var(--ink); }
+  .result b { color: var(--ok); font-weight: 600; }
+  .result.breach b { color: var(--bad); }
+  .row-actions { display: flex; gap: 12px; align-items: center; flex-wrap: wrap; margin-bottom: 22px; }
+  .tests td:first-child { font: 500 12.5px var(--mono); color: var(--ink); }
+  .honest { padding: 24px 26px; border-left: 3px solid var(--warn); }
+  .honest p { margin: 8px 0 0; color: var(--ink-2); }
+  @media (max-width: 960px) { .attacks { grid-template-columns: 1fr; } }
+</style>
+</head>
+<body>
+<main class="wrap">
+  <section class="first">
+    <div class="head">
+      <span class="eyebrow">Try to break it</span>
+      <h2>Seven attacks on the live contracts. Fire them yourself.</h2>
+      <p class="lede">Each button simulates the call against the deployed contracts with <span class="mono">eth_call</span>: the real code, the real state, no wallet and nothing sent. A held line shows the exact reason the contract gave.</p>
+    </div>
+    <div class="row-actions"><button class="btn primary" id="all">Run all seven</button><span class="muted" id="all-note" style="font-size:14px"></span></div>
+    <div class="attacks" id="attacks"></div>
+  </section>
+
+  <section>
+    <div class="head">
+      <span class="eyebrow">Refusals on the record</span>
+      <h2>Live on chain, and pinned in tests.</h2>
+    </div>
+    <div class="grid g2" style="margin-bottom:16px">
+      <div class="panel pad">
+        <span class="label">Live, Base Sepolia &middot; pair 3 (retired)</span>
+        <h3 style="margin:12px 0 8px">Debt above the owner&rsquo;s cap</h3>
+        <p class="muted" style="margin:0 0 14px">The loan was 5.000006 USDC against a 1 USDC cap. Commuto refused, recorded the reason, backed off 1 h, then refused again.</p>
+        <div class="legs" style="display:grid;gap:8px">
+          <a class="mono" href="https://sepolia.basescan.org/tx/0x0a549a484fab10be7f83086ea1c4812fd4c0f8252dde4561333a3a1d9a7e6656">Refused &middot; DebtAboveCap &middot; 0x0a549a48… ↗</a>
+          <a class="mono" href="https://sepolia.basescan.org/tx/0x560e8f6dc1fa505bebcaa30765fb2a135831c7638e1aae036c282dbe7e3d7090">Refused again after the backoff &middot; 0x560e8f6d… ↗</a>
+        </div>
+      </div>
+      <div class="panel pad honest">
+        <span class="label">One thing that is allowed</span>
+        <h3 style="margin:12px 0 0">The owner can still ask for a check.</h3>
+        <p><span class="mono">poke()</span> lets the owner run the same gated check by hand, as a fallback. It passes the same gates as a Reactive callback. While you are away, the Reactive contract is the only caller that can make Commuto act.</p>
+      </div>
+    </div>
+    <div class="panel tests">
+      <div class="panel-head"><h3>Refusals proven on a Base mainnet fork</h3><a class="mono" href="https://github.com/Cassxbt/commuto/tree/main/test">test/ ↗</a></div>
+      <table><tbody>
+        <tr><td>test_attackerMarketIsRefused</td><td>A Morpho market built by an attacker, with worthless collateral, cannot be listed.</td></tr>
+        <tr><td>test_strangersCannotDriveTheLoop</td><td>A rogue Reactive contract cannot even arm the timer.</td></tr>
+        <tr><td>test_aThinSpreadAfterRealAccrualDisarms</td><td>A gap that closes once Morpho accrues is refused, and only disarms.</td></tr>
+        <tr><td>test_outwardCapUsesCometsPricesToo</td><td>A move that would land above the LTV cap at Compound&rsquo;s own prices is refused.</td></tr>
+        <tr><td>test_doesNotChaseARateItsOwnLoanWouldErase</td><td>A $200k loan does not chase a rate its own arrival lifts past the current one.</td></tr>
+        <tr><td>test_collateralDustDoesNotBlockEitherLeg</td><td>Dust sent to the position cannot block a move.</td></tr>
+        <tr><td>test_returnLegCannotConcentrateDebt</td><td>A move never merges into existing Compound debt.</td></tr>
+        <tr><td>test_anUnfundedCommutoStallsUntilItCoversItsDebt</td><td>With real charging, an unfunded Commuto stops receiving checks until it pays.</td></tr>
+      </tbody></table>
+    </div>
+  </section>
+</main>
+
+<script type="module">
+import { shell, call, decodeRevert, $, short, COMMUTO, REACTIVE, CALLBACK_PROXY, MARKET } from "./assets/chain.js";
+shell("judges.html");
+
+const STRANGER = "0x000000000000000000000000000000000000bEEF";
+const ROGUE = "0x00000000000000000000000000000000DeaDBeef";
+const pad = (hex) => hex.replace(/^0x/, "").toLowerCase().padStart(64, "0");
+const word = (n) => BigInt(n).toString(16).padStart(64, "0");
+
+const ATTACKS = [
+  { title: "A stranger calls check()", who: "Base Sepolia", why: "Anyone tries to trigger the gated check directly, without Reactive.",
+    chain: "base", to: COMMUTO, from: STRANGER, data: "0xc23697a8" + pad(REACTIVE), show: `check(${short(REACTIVE)}) from ${short(STRANGER)}` },
+  { title: "The real proxy, a rogue sender", who: "Base Sepolia", why: "Reactive's own callback proxy delivers, but for a Reactive contract that is not ours.",
+    chain: "base", to: COMMUTO, from: CALLBACK_PROXY, data: "0xc23697a8" + pad(ROGUE), show: `check(${short(ROGUE)}) from the callback proxy` },
+  { title: "Call the move directly", who: "Base Sepolia", why: "Skip every gate and call execute(), the function that moves the loan.",
+    chain: "base", to: COMMUTO, from: STRANGER, data: "0x61461954", show: `execute() from ${short(STRANGER)}` },
+  { title: "Rewrite the owner's settings", who: "Base Sepolia", why: "Register the loan with a stranger's cap and LTV.",
+    chain: "base", to: COMMUTO, from: STRANGER, data: "0xa5a2db72" + pad(MARKET) + word(9e17) + word(1) + word(1800) + word(1e12), show: `register(…, maxLtv 90%, …) from ${short(STRANGER)}` },
+  { title: "Drain Commuto's fuel", who: "Base Sepolia", why: "Withdraw the ETH that pays for callbacks.",
+    chain: "base", to: COMMUTO, from: STRANGER, data: "0x2e1a7d4d" + word(1e15), show: `withdraw(0.001 ETH) from ${short(STRANGER)}` },
+  { title: "Switch the watcher off", who: "Reactive Lasna", why: "Turn off the heartbeat and the rate trigger.",
+    chain: "lasna", to: REACTIVE, from: STRANGER, data: "0xdc801864" + word(0) + word(0), show: `setFeeds(false, false) from ${short(STRANGER)}` },
+  { title: "Point the watcher elsewhere", who: "Reactive Lasna", why: "Aim the Reactive contract's callbacks at another contract.",
+    chain: "lasna", to: REACTIVE, from: STRANGER, data: "0x776d1a01" + pad(ROGUE), show: `setTarget(${short(ROGUE)}) from ${short(STRANGER)}` },
+];
+
+const REASON = {
+  NotAuthorized: (a) => `only Reactive's callback proxy may call (got ${short(a[0])}, expected ${short(a[1])})`,
+  CallbackNotAuthorized: (a) => `the callback is for ${short(a[0])}, not the pinned Reactive contract ${short(a[1])}`,
+  OnlySelf: () => "only Commuto itself may call it, from inside a gated check",
+  OnlyOwner: () => "only the owner may do this",
+};
+
+$("attacks").innerHTML = ATTACKS.map((a, i) => `
+  <div class="panel attack">
+    <div class="who"><span class="label">${a.who}</span><button class="btn" id="run-${i}">Run</button></div>
+    <h3>${a.title}</h3><p>${a.why}</p><code>${a.show}</code>
+    <div class="result" id="res-${i}">Not run yet.</div>
+  </div>`).join("");
+
+async function run(i) {
+  const a = ATTACKS[i];
+  const btn = $(`run-${i}`), out = $(`res-${i}`);
+  btn.disabled = true; out.className = "result"; out.textContent = "Simulating against the live contract…";
+  try {
+    await call(a.chain, a.to, a.data, a.from);
+    out.className = "result breach"; out.innerHTML = `<b>Breach.</b> The call went through.`;
+    return false;
+  } catch (err) {
+    if (!err.rpc) { out.className = "result"; out.textContent = `Could not reach the RPC (${err.message}). Not counted.`; return null; }
+    const { name, args } = decodeRevert(err);
+    out.className = "result held";
+    out.innerHTML = `<b>Refused</b> with <span class="mono">${name}</span>: ${(REASON[name] ?? (() => "reverted"))(args)}.`;
+    return true;
+  } finally { btn.disabled = false; }
+}
+
+ATTACKS.forEach((_, i) => ($(`run-${i}`).onclick = () => run(i)));
+$("all").onclick = async () => {
+  $("all").disabled = true; $("all-note").textContent = "Running…";
+  const res = await Promise.all(ATTACKS.map((_, i) => run(i)));
+  const held = res.filter((r) => r === true).length;
+  $("all-note").textContent = `${held} of ${ATTACKS.length} refused by the live contracts${res.includes(false) ? " · a breach was found" : ""}.`;
+  $("all").disabled = false;
+};
+</script>
+</body>
+</html>

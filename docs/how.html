@@ -1,0 +1,143 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>How it works — Commuto</title>
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns=%22http://www.w3.org/2000/svg%22 viewBox=%220 0 32 32%22%3E%3Crect width=%2232%22 height=%2232%22 rx=%228%22 fill=%22%2308090b%22/%3E%3Ccircle cx=%229%22 cy=%2221%22 r=%223.5%22 fill=%22%235b8cff%22/%3E%3Ccircle cx=%2223%22 cy=%2221%22 r=%223.5%22 fill=%22%235b8cff%22/%3E%3Cpath d=%22M9 17.5C11 8 21 8 23 17.5%22 stroke=%22%23eef0f3%22 stroke-width=%222.2%22 fill=%22none%22/%3E%3C/svg%3E" />
+<link rel="stylesheet" href="assets/site.css" />
+<style>
+  .gates { counter-reset: g; display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 0; }
+  .gate { padding: 24px; border-right: 1px solid var(--line); border-bottom: 1px solid var(--line); }
+  .gate:nth-child(3n) { border-right: 0; }
+  .gate:nth-last-child(-n + 3) { border-bottom: 0; }
+  .gate .n { font: 600 13px/1 var(--mono); color: var(--accent-2); }
+  .gate h3 { margin: 12px 0 8px; font-size: 17px; }
+  .gate p { margin: 0; color: var(--ink-2); font-size: 14px; }
+  .arch { padding: 28px; }
+  .arch svg { width: 100%; height: auto; display: block; }
+  .arch text { font-family: var(--sans); }
+  .speed { padding: 28px; display: grid; gap: 22px; }
+  .srow { display: grid; grid-template-columns: 260px 1fr 80px; gap: 18px; align-items: center; }
+  .srow .who { font-weight: 600; color: var(--ink); }
+  .srow .who span { display: block; font-weight: 400; font-size: 13px; color: var(--muted); }
+  .track { height: 14px; border-radius: 8px; background: var(--panel-2); overflow: hidden; }
+  .track i { display: block; height: 100%; border-radius: 8px; width: 0; transition: width 1.4s var(--ease); }
+  .srow .t { text-align: right; font-variant-numeric: tabular-nums; font-weight: 600; font-size: 18px; }
+  .costs td:last-child, .costs th:last-child { text-align: right; }
+  .cmp td:first-child { color: var(--ink); font-weight: 500; }
+  @media (max-width: 960px) {
+    .gates { grid-template-columns: 1fr; }
+    .gate { border-right: 0 !important; border-bottom: 1px solid var(--line) !important; }
+    .srow { grid-template-columns: 1fr; gap: 8px; }
+    .srow .t { text-align: left; }
+  }
+</style>
+</head>
+<body>
+<main class="wrap">
+  <section class="first">
+    <div class="head">
+      <span class="eyebrow">How it works</span>
+      <h2>Two contracts on two chains. Nine gates before anything moves.</h2>
+      <p class="lede">The Reactive contract decides when a check is worth paying for. Commuto decides whether a move is worth making. A move happens only if every gate passes; every check leaves a receipt.</p>
+    </div>
+    <div class="panel arch">
+      <svg viewBox="0 0 1160 330" role="img" aria-label="Architecture: Morpho on Base Sepolia emits AccrueInterest; the Reactive contract on Lasna reacts and requests a callback; the callback proxy on Base Sepolia calls Commuto.check, which moves the loan via a Morpho flash loan or records a receipt.">
+        <defs><marker id="ah" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0 0 L10 5 L0 10 z" fill="#5b8cff"/></marker></defs>
+        <g fill="none" stroke="#2a3038" stroke-width="1.5">
+          <rect x="10" y="20" width="300" height="290" rx="14"/><rect x="430" y="20" width="300" height="290" rx="14"/><rect x="850" y="20" width="300" height="290" rx="14"/>
+        </g>
+        <g font-size="12" fill="#7c8592" letter-spacing="1.4"><text x="30" y="50">BASE SEPOLIA · 84532</text><text x="450" y="50">REACTIVE LASNA · 5318007</text><text x="870" y="50">BASE SEPOLIA · 84532</text></g>
+        <g fill="#161a1f" stroke="#2a3038"><rect x="30" y="80" width="260" height="84" rx="10"/><rect x="450" y="80" width="260" height="84" rx="10"/><rect x="450" y="200" width="260" height="84" rx="10"/><rect x="870" y="80" width="260" height="84" rx="10"/><rect x="870" y="200" width="260" height="84" rx="10"/></g>
+        <g font-size="17" font-weight="600" fill="#eef0f3"><text x="48" y="114">Morpho Blue</text><text x="468" y="114">CommutoReactive.react</text><text x="468" y="234">Cron1000 heartbeat</text><text x="888" y="114">Commuto.check</text><text x="888" y="234">Mover</text></g>
+        <g font-size="13.5" fill="#b9c0ca"><text x="48" y="140">AccrueInterest, one market</text><text x="468" y="140">rate step, throttle, then pay</text><text x="468" y="260">every ~18 minutes</text><text x="888" y="140">quote, hold, nine gates</text><text x="888" y="260">flash loan, repay, re-borrow</text></g>
+        <g stroke="#5b8cff" stroke-width="2" fill="none" marker-end="url(#ah)"><path d="M290 122 H 445"/><path d="M580 200 V 168"/><path d="M710 122 H 865"/><path d="M1000 164 V 196"/></g>
+        <g font-size="12.5" fill="#8fb0ff"><text x="318" y="112">event</text><text x="740" y="112">callback, via the proxy</text><text x="1010" y="186">every gate passed</text></g>
+      </svg>
+    </div>
+  </section>
+
+  <section>
+    <div class="head"><span class="eyebrow">The gates</span><h2>A move is impossible unless it clears every one.</h2></div>
+    <div class="panel gates">
+      <div class="gate"><span class="n">0</span><h3>Only Reactive</h3><p>The call comes through the callback proxy, for the one Reactive contract pinned at deploy. The owner&rsquo;s manual <span class="mono">poke()</span> runs the same gates.</p></div>
+      <div class="gate"><span class="n">1</span><h3>Authorized</h3><p>The owner still has Commuto approved on Morpho and Compound.</p></div>
+      <div class="gate"><span class="n">2</span><h3>Debt cap</h3><p>The exact debt, after accrual, is at or under the owner&rsquo;s cap.</p></div>
+      <div class="gate"><span class="n">3</span><h3>Pays after impact</h3><p>The other lender is quoted with this loan added, and must beat the current rate by the minimum gap.</p></div>
+      <div class="gate"><span class="n">4</span><h3>Held</h3><p>That gap has held for at least 30 minutes, measured in timestamps.</p></div>
+      <div class="gate"><span class="n">5</span><h3>Not too soon</h3><p>A 6-hour lockout after a move; refusals back off 1 h, 2 h &hellip; 32 h.</p></div>
+      <div class="gate"><span class="n">6</span><h3>Still pays</h3><p>After Morpho accrues, Commuto quotes again. If the gap closed, it refuses and disarms.</p></div>
+      <div class="gate"><span class="n">7</span><h3>Lands safely</h3><p>The landing LTV is under the cap on both lenders, at Morpho&rsquo;s oracle and Compound&rsquo;s own feeds, taking the higher.</p></div>
+      <div class="gate"><span class="n">8</span><h3>Known market</h3><p>Only the Morpho market fixed at deploy, and only collateral Compound accepts.</p></div>
+    </div>
+  </section>
+
+  <section>
+    <div class="head"><span class="eyebrow">Speed</span><h2>Against a polling keeper, on the same event.</h2><p class="lede">From Morpho&rsquo;s event to the moment each noticed it, on Base Sepolia&rsquo;s millisecond clock. Across 11 rate events, Commuto&rsquo;s median was 1.4 s.</p></div>
+    <div class="panel speed">
+      <div class="srow"><div class="who">Commuto<span>Reactive trigger, no polling</span></div><div class="track"><i data-w="3.9" style="background:linear-gradient(90deg,#5b8cff,#8fb0ff)"></i></div><div class="t">2.2 s</div></div>
+      <div class="srow"><div class="who">Keeper, polling every 15 s<span>bench/poller.py</span></div><div class="track"><i data-w="24.6" style="background:#7c8592"></i></div><div class="t">14 s</div></div>
+      <div class="srow"><div class="who">Keeper, polling every 60 s<span>bench/poller.py</span></div><div class="track"><i data-w="100" style="background:#4a515c"></i></div><div class="t">57 s</div></div>
+    </div>
+  </section>
+
+  <section>
+    <div class="grid g2" style="gap:24px">
+      <div class="panel costs">
+        <div class="panel-head"><h3>What it costs to run</h3><span class="label">ETH at ~$1,330</span></div>
+        <table><thead><tr><th>Item</th><th>Amount</th></tr></thead><tbody>
+          <tr><td>Reactive contract, measured on Lasna</td><td class="num">~1.1 test REACT / day</td></tr>
+          <tr><td>One routine check on Base mainnet (0.0145 gwei)</td><td class="num">~0.0000024 ETH</td></tr>
+          <tr><td>Heartbeat on, ~110 checks a day</td><td class="num">~0.00026 ETH ≈ $0.35 / day</td></tr>
+          <tr><td>15 APR points avoided on a $50,000 loan</td><td class="num">$20.50 / day</td></tr>
+          <tr><td>One avoided spike day pays for</td><td class="num">~8 weeks of heartbeat</td></tr>
+        </tbody></table>
+        <p class="muted" style="padding:0 24px 22px;font-size:13.5px;margin:0">On a small loan the heartbeat costs more than it saves; run the rate trigger alone with <span class="mono">setFeeds(false, true)</span>.</p>
+      </div>
+      <div class="panel cmp">
+        <div class="panel-head"><h3>Commuto against a keeper bot</h3><span class="label">Same job</span></div>
+        <table><thead><tr><th></th><th>Keeper bot</th><th>Commuto</th></tr></thead><tbody>
+          <tr><td>Who can move the loan</td><td>Anyone holding the bot&rsquo;s hot key</td><td>Commuto, via Reactive&rsquo;s callback or the owner&rsquo;s poke</td></tr>
+          <tr><td>What runs it</td><td>A server you keep alive</td><td>A Reactive contract</td></tr>
+          <tr><td>How it notices</td><td>Polling; faster costs more</td><td>Morpho&rsquo;s own event, 1.4 s median</td></tr>
+          <tr><td>Rate impact of the move</td><td>Often ignored</td><td>Priced in before moving</td></tr>
+          <tr><td>Receipts</td><td>Server logs</td><td>On-chain <span class="mono">Checked</span> and <span class="mono">Refused</span></td></tr>
+        </tbody></table>
+      </div>
+    </div>
+  </section>
+
+  <section>
+    <div class="grid g2" style="gap:24px">
+      <div class="panel">
+        <div class="panel-head"><h3>Track compliance</h3><span class="label">Reactive Omni Buildathon</span></div>
+        <table><tbody>
+          <tr><td>Public, open-source repository</td><td><a href="https://github.com/Cassxbt/commuto">GitHub</a>, MIT</td></tr>
+          <tr><td>Deployed addresses</td><td><a href="console.html">Console</a>, footer</td></tr>
+          <tr><td>Hashes from origin event to callback</td><td><a href="proof.html">Proof</a></td></tr>
+          <tr><td>Reactive transactions and callbacks on chain</td><td>Every proof row, re-checked live</td></tr>
+          <tr><td>Base Sepolia timers use timestamps</td><td>Hold, backoff and lockout: <span class="mono">block.timestamp</span></td></tr>
+        </tbody></table>
+      </div>
+      <div class="panel">
+        <div class="panel-head"><h3>Real and simplified</h3><span class="label">Stated plainly</span></div>
+        <table><tbody>
+          <tr><td>Morpho Blue and Compound v3</td><td>Real contracts; live on Base Sepolia, tested on a Base mainnet fork</td></tr>
+          <tr><td>The rate spike in pair 4</td><td>Made by our second test wallet</td></tr>
+          <tr><td>Mainnet</td><td>Not deployed; settings in <span class="mono">deploy/</span></td></tr>
+          <tr><td>Audit</td><td>None. Use a wallet that holds only the loan</td></tr>
+          <tr><td>Positions above ~80% LTV</td><td>Cannot land on Compound; not a liquidation rescue</td></tr>
+        </tbody></table>
+      </div>
+    </div>
+  </section>
+</main>
+<script type="module">
+import { shell } from "./assets/chain.js";
+shell("how.html");
+const io = new IntersectionObserver((es) => es.forEach((e) => { if (e.isIntersecting) e.target.querySelectorAll(".track i").forEach((i) => (i.style.width = i.dataset.w + "%")); }), { threshold: 0.3 });
+io.observe(document.querySelector(".speed"));
+</script>
+</body>
+</html>

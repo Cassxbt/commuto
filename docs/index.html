@@ -1,0 +1,242 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>Commuto — your loan, at the cheaper lender, on its own</title>
+<meta name="description" content="A Reactive Network contract keeps a USDC loan at the cheaper of Morpho Blue and Compound v3. No bot, no server, no hot key." />
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns=%22http://www.w3.org/2000/svg%22 viewBox=%220 0 32 32%22%3E%3Crect width=%2232%22 height=%2232%22 rx=%228%22 fill=%22%2308090b%22/%3E%3Ccircle cx=%229%22 cy=%2221%22 r=%223.5%22 fill=%22%235b8cff%22/%3E%3Ccircle cx=%2223%22 cy=%2221%22 r=%223.5%22 fill=%22%235b8cff%22/%3E%3Cpath d=%22M9 17.5C11 8 21 8 23 17.5%22 stroke=%22%23eef0f3%22 stroke-width=%222.2%22 fill=%22none%22/%3E%3C/svg%3E" />
+<link rel="stylesheet" href="assets/site.css" />
+<style>
+  .hero { display: grid; grid-template-columns: 1.05fr 0.95fr; gap: 56px; align-items: center; padding: 72px 0 88px; }
+  .hero h1 em { font-style: normal; color: var(--accent-2); }
+  .hero .lede { margin: 24px 0 32px; }
+  .cta { display: flex; gap: 12px; flex-wrap: wrap; }
+  .fence { margin-top: 28px; font: 500 13px/1.5 var(--mono); color: var(--muted); }
+  .fence b { color: var(--ink); font-weight: 500; }
+
+  .duel { position: relative; overflow: hidden; }
+  .duel::after { content: ""; position: absolute; inset: -40% -20% auto auto; width: 70%; height: 90%; background: radial-gradient(closest-side, rgba(91, 140, 255, 0.16), transparent); pointer-events: none; }
+  .duel-top { display: flex; justify-content: space-between; align-items: center; padding: 20px 24px; border-bottom: 1px solid var(--line); }
+  .lenders { display: grid; grid-template-columns: 1fr 1fr; }
+  .lender { padding: 26px 24px 22px; position: relative; }
+  .lender + .lender { border-left: 1px solid var(--line); }
+  .lender .name { display: flex; align-items: center; gap: 8px; font-weight: 600; color: var(--ink-2); }
+  .lender .here { font: 600 10.5px/1 var(--mono); letter-spacing: 0.1em; padding: 4px 7px; border-radius: 5px; background: var(--accent); color: #06112b; }
+  .lender .big { margin-top: 14px; }
+  .lender .sub { margin-top: 8px; font-size: 13px; color: var(--muted); }
+  .spread { padding: 20px 24px 24px; border-top: 1px solid var(--line); }
+  .bar { position: relative; height: 10px; border-radius: 6px; background: var(--panel-2); margin: 14px 0 10px; overflow: hidden; }
+  .bar i { position: absolute; inset: 0 auto 0 0; width: 0; border-radius: 6px; background: linear-gradient(90deg, var(--accent), var(--accent-2)); transition: width 1s var(--ease); }
+  .bar b { position: absolute; top: -4px; bottom: -4px; width: 2px; background: var(--warn); }
+  .spread-meta { display: flex; justify-content: space-between; font-size: 13px; color: var(--muted); }
+  .state-line { display: flex; align-items: center; gap: 12px; padding: 16px 24px; border-top: 1px solid var(--line); background: rgba(255, 255, 255, 0.015); font-size: 14px; color: var(--ink-2); }
+
+  .loop { display: grid; grid-template-columns: 1fr auto 1fr auto 1fr; align-items: stretch; gap: 0; }
+  .node { padding: 24px; }
+  .node .chain { font: 500 11px/1 var(--mono); letter-spacing: 0.1em; text-transform: uppercase; color: var(--muted); }
+  .node h3 { margin: 12px 0 8px; font-size: 20px; }
+  .node p { margin: 0 0 14px; font-size: 14px; color: var(--ink-2); }
+  .arrow { display: flex; flex-direction: column; align-items: center; justify-content: center; padding: 0 6px; color: var(--accent-2); font: 500 12px/1.3 var(--mono); text-align: center; }
+  .arrow svg { width: 64px; height: 18px; }
+  .arrow svg path { stroke: var(--accent); stroke-dasharray: 4 5; animation: dash 1.2s linear infinite; }
+  @keyframes dash { to { stroke-dashoffset: -18; } }
+  .latency { margin-top: 22px; display: flex; gap: 28px; flex-wrap: wrap; font-size: 14px; color: var(--muted); }
+  .latency strong { color: var(--ink); font-size: 22px; letter-spacing: -0.02em; margin-right: 6px; }
+
+  .stat .big { font-size: clamp(48px, 5.2vw, 80px); }
+  .stat p { margin: 12px 0 0; color: var(--muted); }
+  .bad { color: var(--bad); }
+
+  .claims .panel { padding: 26px; }
+  .claims h3 { margin: 10px 0 10px; font-size: 19px; }
+  .claims p { margin: 0; color: var(--ink-2); font-size: 15px; }
+  .claims .ix { font: 500 12px/1 var(--mono); color: var(--accent-2); }
+
+  .settings .panel { padding: 22px 24px; }
+  .settings .mid { margin-top: 10px; }
+  .settings .panel p { margin: 8px 0 0; font-size: 13.5px; color: var(--muted); }
+
+  .doors a.panel { display: block; padding: 26px; color: var(--ink); transition: border-color 0.25s, transform 0.25s var(--ease); }
+  .doors a.panel:hover { border-color: var(--accent); transform: translateY(-3px); }
+  .doors h3 { margin: 12px 0 8px; font-size: 20px; }
+  .doors p { margin: 0; color: var(--ink-2); font-size: 14.5px; }
+  .doors .go { margin-top: 18px; font: 500 13px/1 var(--mono); color: var(--accent-2); }
+
+  @media (max-width: 960px) {
+    .hero { grid-template-columns: 1fr; padding-top: 48px; }
+    .loop { grid-template-columns: 1fr; }
+    .arrow { padding: 10px 0; }
+    .arrow svg { transform: rotate(90deg); }
+  }
+</style>
+</head>
+<body>
+<main class="wrap">
+  <div class="hero">
+    <div>
+      <span class="eyebrow">Reactive Omni Buildathon &middot; Set It and Forget It</span>
+      <h1 style="margin-top:22px">Your loan doesn&rsquo;t sleep.<br /><em>Commuto doesn&rsquo;t either.</em></h1>
+      <p class="lede">When Morpho&rsquo;s borrow rate spikes above Compound&rsquo;s and stays there, Commuto moves your whole USDC loan and its collateral in one transaction. A Reactive contract decides when to check. You keep custody throughout.</p>
+      <div class="cta">
+        <a class="btn primary" href="console.html">Open the live console</a>
+        <a class="btn" href="judges.html">Try to break it</a>
+        <a class="btn" href="proof.html">Check every claim</a>
+      </div>
+      <div class="fence"><b>No bot. No server. No hot key.</b> While you are away, a Reactive contract is the only thing that can make Commuto act.</div>
+    </div>
+
+    <div class="panel duel" aria-live="polite">
+      <div class="duel-top"><span class="label">Your loan, right now</span><span class="pill checking" id="state-pill">Reading chain</span></div>
+      <div class="lenders">
+        <div class="lender" id="morpho-card">
+          <div class="name">Morpho Blue <span class="here" id="morpho-here" hidden>YOUR LOAN</span></div>
+          <div class="big num" id="morpho-apr"><span class="skeleton"></span></div>
+          <div class="sub" id="morpho-sub">borrow APR</div>
+        </div>
+        <div class="lender" id="comet-card">
+          <div class="name">Compound v3 <span class="here" id="comet-here" hidden>YOUR LOAN</span></div>
+          <div class="big num" id="comet-apr"><span class="skeleton"></span></div>
+          <div class="sub" id="comet-sub">borrow APR</div>
+        </div>
+      </div>
+      <div class="spread">
+        <div class="spread-meta"><span>Gap, with your loan added</span><span class="num" id="gap">&nbsp;</span></div>
+        <div class="bar"><i id="gap-bar"></i><b id="gap-mark"></b></div>
+        <div class="spread-meta"><span id="gap-note">&nbsp;</span><span class="num" id="threshold">&nbsp;</span></div>
+      </div>
+      <div class="state-line"><span class="dot live"></span><span id="state-line">Waiting for the first read.</span></div>
+    </div>
+  </div>
+
+  <section class="reveal">
+    <div class="head">
+      <span class="eyebrow">The loop, on chain</span>
+      <h2>An event on Base. A decision on Reactive. A callback on Base.</h2>
+      <p class="lede">This is pair 4&rsquo;s latest armed check, transaction by transaction. Open any of them.</p>
+    </div>
+    <div class="panel loop" id="loop">
+      <div class="node"><div class="chain">Base Sepolia &middot; origin</div><h3>Morpho accrues</h3><p>A transaction touches the market. Morpho emits <span class="mono">AccrueInterest</span> with the rate.</p><a class="mono" id="l-origin">&nbsp;</a></div>
+      <div class="arrow"><svg viewBox="0 0 64 18"><path d="M2 9 H58" stroke-width="2" fill="none"/><path d="M52 3 L60 9 L52 15" fill="none" stroke-width="2" style="stroke-dasharray:none"/></svg>event</div>
+      <div class="node"><div class="chain">Reactive Lasna &middot; react</div><h3>The Reactive contract decides</h3><p>Did the rate move enough, outside the throttle? Then a check is worth paying for.</p><a class="mono" id="l-request">&nbsp;</a></div>
+      <div class="arrow"><svg viewBox="0 0 64 18"><path d="M2 9 H58" stroke-width="2" fill="none"/><path d="M52 3 L60 9 L52 15" fill="none" stroke-width="2" style="stroke-dasharray:none"/></svg>callback</div>
+      <div class="node"><div class="chain">Base Sepolia &middot; check</div><h3>Commuto checks the gates</h3><p>Quote with the loan added, hold the gap, then move or leave a receipt.</p><a class="mono" id="l-callback">&nbsp;</a></div>
+    </div>
+    <div class="latency">
+      <span><strong class="num">1.2 s</strong>spike to armed, pair 4</span>
+      <span><strong class="num">1.4 s</strong>median, 11 rate events</span>
+      <span><strong class="num">14 s</strong>a bot polling every 15 s, same event as 2.2 s</span>
+    </div>
+  </section>
+
+  <section class="reveal">
+    <div class="grid g2" style="align-items:end; gap:48px">
+      <div class="head" style="margin:0">
+        <span class="eyebrow">Why it exists</span>
+        <h2>On 2026-12-04, a Morpho market on Base hit 99% utilization.</h2>
+        <p class="lede">A borrower who was asleep paid the spike. Most of the time the two lenders sit close together; spikes last hours. Commuto exists for those hours.</p>
+      </div>
+      <div class="grid g2" style="gap:40px">
+        <div class="stat"><div class="big bad">18.4%</div><p>Morpho wstETH/USDC borrow APR</p></div>
+        <div class="stat"><div class="big">~3%</div><p>Compound v3 USDC, the same moment</p></div>
+      </div>
+    </div>
+  </section>
+
+  <section class="reveal claims">
+    <div class="head">
+      <span class="eyebrow">Why Reactive is load-bearing</span>
+      <h2>Take Reactive away, and nothing moves your loan while you sleep.</h2>
+    </div>
+    <div class="grid g3">
+      <div class="panel"><span class="ix">01</span><h3>It replaces the hot key</h3><p>The usual fix is a keeper bot on a server with full approval over your account. Commuto&rsquo;s check accepts only Reactive&rsquo;s callback proxy, for one pinned Reactive contract. The owner can still run it by hand.</p></div>
+      <div class="panel"><span class="ix">02</span><h3>It decides what is worth paying for</h3><p>It watches one Morpho market and a heartbeat, ignores rate moves under a step, throttles bursts, and only then requests a check.</p></div>
+      <div class="panel"><span class="ix">03</span><h3>It is fast enough to matter</h3><p>On Omni&rsquo;s one-second blocks, a rate event on Base reached Commuto in a median of 1.4 seconds. A polling bot pays for every request to come close.</p></div>
+    </div>
+  </section>
+
+  <section class="reveal settings">
+    <div class="head">
+      <span class="eyebrow">Set it once</span>
+      <h2>The owner&rsquo;s settings, read live.</h2>
+      <p class="lede">Then forget it. Commuto prices the other lender with your own loan added, so it does not chase a rate its arrival would erase.</p>
+    </div>
+    <div class="grid g4">
+      <div class="panel"><span class="label">Gap worth moving for</span><div class="mid" id="s-spread"><span class="skeleton"></span></div><p>after your loan&rsquo;s own impact</p></div>
+      <div class="panel"><span class="label">Must hold for</span><div class="mid" id="s-hold"><span class="skeleton"></span></div><p>measured in timestamps</p></div>
+      <div class="panel"><span class="label">Safe loan-to-value</span><div class="mid" id="s-ltv"><span class="skeleton"></span></div><p>on both lenders, at both price feeds</p></div>
+      <div class="panel"><span class="label">Debt cap</span><div class="mid" id="s-debt"><span class="skeleton"></span></div><p>a move above it is refused</p></div>
+    </div>
+  </section>
+
+  <section class="reveal doors">
+    <div class="head"><span class="eyebrow">For judges</span><h2>Four ways in. None needs a wallet.</h2></div>
+    <div class="grid g4">
+      <a class="panel" href="console.html"><span class="label">Live</span><h3>Console</h3><p>Where the loan sits, both rates, the hold timer, every recent receipt.</p><div class="go">Open &rarr;</div></a>
+      <a class="panel" href="proof.html"><span class="label">Recompute</span><h3>Proof</h3><p>Every transaction in the README, re-checked in your browser. Tamper with one.</p><div class="go">Verify &rarr;</div></a>
+      <a class="panel" href="judges.html"><span class="label">Attack</span><h3>Break it</h3><p>Call Commuto as a stranger, or through the proxy with a rogue sender. Watch it refuse.</p><div class="go">Attack &rarr;</div></a>
+      <a class="panel" href="how.html"><span class="label">Read</span><h3>How it works</h3><p>Nine gates, the architecture, speed against a poller, and what it costs.</p><div class="go">Read &rarr;</div></a>
+    </div>
+  </section>
+</main>
+
+<script type="module">
+import { shell, live, $, pct, ago, clock, EXPLORER, short } from "./assets/chain.js";
+import { PAIRS } from "./assets/evidence.js";
+shell("index.html");
+
+const pair4 = PAIRS[0].rows;
+const lastArmed = [...pair4].reverse().find((r) => r.origin.length && r.lasna.length && r.base.length);
+if (lastArmed) {
+  const set = (id, chain, hash) => { const a = $(id); a.href = EXPLORER[chain]("tx", hash); a.textContent = short(hash, 8) + " ↗"; };
+  set("l-origin", "base", lastArmed.origin[0]);
+  set("l-request", "lasna", lastArmed.lasna[0]);
+  set("l-callback", "base", lastArmed.base[0]);
+}
+
+async function paint() {
+  try {
+    const s = await live();
+    const onM = s.onMorpho;
+    const morpho = onM ? s.current : s.destination;
+    const comet = onM ? s.destination : s.current;
+    $("morpho-apr").textContent = pct(morpho);
+    $("comet-apr").textContent = pct(comet);
+    $("morpho-here").hidden = !onM;
+    $("comet-here").hidden = onM;
+    $("morpho-sub").textContent = onM ? "borrow APR, what you pay" : "borrow APR, with your loan added";
+    $("comet-sub").textContent = onM ? "borrow APR, with your loan added" : "borrow APR, what you pay";
+    const gapBps = Math.round((s.current - s.destination) * 100);
+    $("gap").textContent = `${gapBps >= 0 ? "+" : ""}${gapBps} bps`;
+    const scale = Math.max(Math.abs(gapBps), s.minSpreadBps * 2, 1) * 1.15;
+    $("gap-bar").style.width = `${Math.max(0, gapBps) / scale * 100}%`;
+    $("gap-mark").style.left = `${s.minSpreadBps / scale * 100}%`;
+    $("threshold").textContent = `threshold ${s.minSpreadBps} bps`;
+    $("gap-note").textContent = gapBps >= s.minSpreadBps ? "The other lender is cheaper by enough." : "Staying put pays.";
+
+    let pill = "Held", line = `Loan of ${s.debt.toFixed(2)} USDC on ${onM ? "Morpho" : "Compound"}. Nothing to do.`;
+    if (s.retryAfter > s.now) { pill = "Cooldown"; line = `Cooling down until ${clock(s.retryAfter)}, ${ago(s.retryAfter - s.now)} from now.`; }
+    else if (s.spreadSince) {
+      const due = s.spreadSince + s.minHold;
+      pill = due > s.now ? "Armed" : "Armed";
+      line = due > s.now ? `Armed at ${clock(s.spreadSince)}. If the gap holds, it can move after ${clock(due)}.` : `Armed since ${clock(s.spreadSince)}. The hold has passed; the next check can move the loan.`;
+    }
+    const p = $("state-pill"); p.className = `pill ${pill}`; p.textContent = pill;
+    $("state-line").textContent = line;
+
+    $("s-spread").textContent = `${s.minSpreadBps} bps`;
+    $("s-hold").textContent = `${Math.round(s.minHold / 60)} min`;
+    $("s-ltv").textContent = `≤ ${s.maxLtv.toFixed(0)}%`;
+    $("s-debt").textContent = `${s.maxDebt.toFixed(0)} USDC`;
+  } catch (err) {
+    $("state-line").textContent = `Could not read the chain right now (${err.message}). Retrying.`;
+  }
+}
+paint();
+setInterval(paint, 15000);
+
+const io = new IntersectionObserver((es) => es.forEach((e) => e.isIntersecting && e.target.classList.add("in")), { threshold: 0.12 });
+document.querySelectorAll(".reveal").forEach((el) => io.observe(el));
+</script>
+</body>
+</html>
