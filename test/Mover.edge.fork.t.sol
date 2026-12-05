@@ -31,7 +31,7 @@ contract EdgeHarness is Mover {
     constructor(address m, address c, address u, MarketParams[] memory markets) Mover(m, c, u, markets) {}
 
     function morphoToComet(MarketParams memory mp, address b) external returns (uint256, uint256) {
-        return _morphoToComet(keccak256(abi.encode(mp)), b);
+        return _morphoToComet(keccak256(abi.encode(mp)), b, maxLtv);
     }
 
     function cometToMorpho(MarketParams memory mp, address b) external returns (uint256, uint256) {
@@ -154,7 +154,9 @@ contract MoverEdgeForkTest is Test {
         _assertClean();
     }
 
+    /// Probes Comet's own limit, so the harness cap is lifted to Morpho's LLTV.
     function test_boundary_wstETH_morphoToComet() public {
+        mover.setMaxLtv(0.86e18);
         uint256[6] memory ltvs = [uint256(0.795e18), 0.8e18, 0.801e18, 0.802e18, 0.81e18, 0.84e18];
         for (uint256 i; i < ltvs.length; ++i) {
             uint256 snap = vm.snapshotState();
@@ -172,7 +174,21 @@ contract MoverEdgeForkTest is Test {
         }
     }
 
+    function test_outwardMoveRespectsTheCap() public {
+        uint256 loan = _loanAt(WST, 1 ether, 0.79e18);
+        _open(borrower, WST, 1 ether, loan);
+        mover.setMaxLtv(0.75e18);
+        vm.expectPartialRevert(Mover.LtvAboveCap.selector);
+        mover.morphoToComet(WST, borrower);
+        (, uint128 shares,) = MORPHO.position(keccak256(abi.encode(WST)), borrower);
+        assertGt(shares, 0, "nothing moved");
+        mover.setMaxLtv(0.8e18);
+        mover.morphoToComet(WST, borrower);
+        assertEq(COMET.collateralBalanceOf(borrower, WSTETH), 1 ether);
+    }
+
     function test_84pct_revertsNotCollateralized_andAtomic() public {
+        mover.setMaxLtv(0.86e18);
         uint256 loan = _loanAt(WST, 1 ether, 0.84e18);
         _open(borrower, WST, 1 ether, loan);
         bytes32 id = keccak256(abi.encode(WST));

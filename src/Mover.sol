@@ -10,8 +10,9 @@ import {IERC20} from "./interfaces/IERC20.sol";
 /// custody: positions are opened on their behalf. Only Morpho markets fixed at deployment are accepted:
 /// borrower authorizations are not market-scoped, so a caller-chosen market (with its own oracle)
 /// would let anyone strand a borrower's collateral where it can be liquidated at will.
-/// Moves refuse to merge into existing Comet debt, and a move back to Morpho must land at or under
-/// `maxLtv`. Inheritors must source that cap from the borrower's own settings, never from a trigger.
+/// Moves refuse to merge into existing Comet debt, and every move must land at or under `maxLtv`,
+/// priced by the Morpho market's oracle. Inheritors must source that cap from the borrower's own
+/// settings, never from a trigger.
 /// Neither check can be tripped by a third party: nobody else can create debt on a Comet account.
 abstract contract Mover is IMorphoFlashLoanCallback {
     IMorpho public immutable morpho;
@@ -65,13 +66,19 @@ abstract contract Mover is IMorphoFlashLoanCallback {
         if (mp.loanToken == address(0)) revert MarketNotListed(id);
     }
 
-    function _morphoToComet(bytes32 id, address borrower) internal returns (uint256 debt, uint256 collateral) {
+    function _morphoToComet(bytes32 id, address borrower, uint256 maxLtv)
+        internal
+        returns (uint256 debt, uint256 collateral)
+    {
         MarketParams memory mp = marketParams(id);
         (int104 principal,,,,) = comet.userBasic(borrower);
         if (principal < 0) revert CometDebtExists();
         morpho.accrueInterest(mp);
         (, uint128 shares, uint128 posCollateral) = morpho.position(id, borrower);
         if (shares == 0) revert NoDebt();
+        // The whole position moves, so its LTV now is the LTV it lands at on Comet.
+        uint256 ltv = _morphoLtv(id, mp, borrower);
+        if (ltv > maxLtv) revert LtvAboveCap(ltv, maxLtv);
         (,, uint128 totalBorrowAssets, uint128 totalBorrowShares,,) = morpho.market(id);
 
         // Same rounding Morpho applies when repaying by shares, so the flash loan covers the debt exactly.

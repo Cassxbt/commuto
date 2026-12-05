@@ -19,7 +19,7 @@ contract MoverHarness is Mover {
     {}
 
     function morphoToComet(MarketParams memory mp, address borrower) external returns (uint256, uint256) {
-        return _morphoToComet(keccak256(abi.encode(mp)), borrower);
+        return _morphoToComet(keccak256(abi.encode(mp)), borrower, maxLtv);
     }
 
     function cometToMorpho(MarketParams memory mp, address borrower) external returns (uint256, uint256) {

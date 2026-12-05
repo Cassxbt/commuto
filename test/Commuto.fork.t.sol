@@ -344,19 +344,27 @@ contract CommutoForkTest is Test {
         assertEq(_check(), Commuto.Outcome.Refused);
     }
 
-    function test_returnLegHonoursTheRegisteredLtvCap() public {
+    function test_ltvCapBindsBothLegs() public {
         vm.prank(owner);
         commuto.register(marketId, 0.4e18, MIN_SPREAD_BPS, MIN_HOLD, MAX_DEBT);
         _check();
         skip(MIN_HOLD);
-        assertEq(_check(), Commuto.Outcome.Moved, "cap only binds the move back");
-
-        _setCometUtilizationBps(9700);
-        _check();
-        skip(lockout());
         vm.expectEmit(true, false, false, false, address(commuto));
         emit Commuto.Refused("");
-        assertEq(_check(), Commuto.Outcome.Refused);
+        assertEq(_check(), Commuto.Outcome.Refused, "a ~51% loan may not land above a 40% cap");
+
+        vm.prank(owner);
+        commuto.register(marketId, MAX_LTV, MIN_SPREAD_BPS, MIN_HOLD, MAX_DEBT);
+        _check();
+        skip(MIN_HOLD);
+        assertEq(_check(), Commuto.Outcome.Moved);
+
+        vm.prank(owner);
+        commuto.register(marketId, 0.4e18, MIN_SPREAD_BPS, MIN_HOLD, MAX_DEBT);
+        _setCometUtilizationBps(9700);
+        _check();
+        skip(MIN_HOLD);
+        assertEq(_check(), Commuto.Outcome.Refused, "the cap blocks the move back too");
         assertGt(COMET.borrowBalanceOf(owner), 0, "stayed on Comet");
     }
 
@@ -439,7 +447,8 @@ contract CommutoForkTest is Test {
         vm.expectRevert(abi.encodeWithSelector(Mover.MarketNotListed.selector, bytes32(uint256(1))));
         commuto.register(bytes32(uint256(1)), MAX_LTV, MIN_SPREAD_BPS, MIN_HOLD, MAX_DEBT);
 
-        uint64[2] memory badLtv = [uint64(0), 0.87e18];
+        // wstETH: Morpho LLTV 0.86 and Comet liquidation 0.85, less the 0.05 margin, so 0.80 is the most allowed.
+        uint64[2] memory badLtv = [uint64(0), 0.81e18];
         for (uint256 i; i < badLtv.length; ++i) {
             vm.expectRevert(Commuto.InvalidSettings.selector);
             commuto.register(marketId, badLtv[i], MIN_SPREAD_BPS, MIN_HOLD, MAX_DEBT);
@@ -450,7 +459,7 @@ contract CommutoForkTest is Test {
         commuto.register(marketId, MAX_LTV, MIN_SPREAD_BPS, 30 minutes - 1, MAX_DEBT);
         vm.expectRevert(Commuto.InvalidSettings.selector);
         commuto.register(marketId, MAX_LTV, MIN_SPREAD_BPS, MIN_HOLD, 0);
-        commuto.register(marketId, 0.86e18, 25, 30 minutes, 1);
+        commuto.register(marketId, 0.8e18, 25, 30 minutes, 1);
 
         COMET.allow(address(commuto), false);
         vm.expectRevert(Commuto.MissingAuthorization.selector);
@@ -468,6 +477,29 @@ contract CommutoForkTest is Test {
 
     function assertEq(Commuto.Outcome a, Commuto.Outcome b, string memory err) internal pure {
         assertEq(uint8(a), uint8(b), err);
+    }
+
+    /// cbETH: Morpho's LLTV (0.77) binds, not Comet's 0.85, so 0.72 is the most allowed.
+    function test_registrationBoundOnACbEthMarket() public {
+        MarketParams memory cb = MarketParams({
+            loanToken: USDC,
+            collateralToken: CBETH,
+            oracle: 0x97FF9CbD7E77348b2B8FfBB883bF29452aD18295,
+            irm: 0x46415998764C29aB2a25CbeA6254146D50D22687,
+            lltv: 0.77e18
+        });
+        MarketParams[] memory listed = new MarketParams[](1);
+        listed[0] = cb;
+        Commuto c = new Commuto(
+            address(MORPHO), address(COMET), USDC, listed, IPayable(payable(CALLBACK_PROXY)), reactive, owner
+        );
+        bytes32 cbId = keccak256(abi.encode(cb));
+        vm.startPrank(owner);
+        _authorize(c);
+        vm.expectRevert(Commuto.InvalidSettings.selector);
+        c.register(cbId, 0.73e18, MIN_SPREAD_BPS, MIN_HOLD, MAX_DEBT);
+        c.register(cbId, 0.72e18, MIN_SPREAD_BPS, MIN_HOLD, MAX_DEBT);
+        vm.stopPrank();
     }
 
     function lockout() internal view returns (uint256) {

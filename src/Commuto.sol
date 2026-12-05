@@ -40,6 +40,8 @@ contract Commuto is Mover, AbstractCallback {
 
     uint256 public constant MIN_HOLD = 30 minutes;
     uint256 public constant MIN_SPREAD_BPS = 25;
+    /// `maxLtv` must sit this far below both venues' liquidation thresholds.
+    uint256 public constant LTV_MARGIN = 0.05e18;
     uint256 public constant RETRY_DELAY = 1 hours;
     uint256 public constant MAX_BACKOFF_DOUBLINGS = 5;
     uint256 public constant MAX_BACKOFF = RETRY_DELAY << MAX_BACKOFF_DOUBLINGS;
@@ -82,7 +84,8 @@ contract Commuto is Mover, AbstractCallback {
         owner = owner_;
     }
 
-    /// @param maxLtv Highest Morpho LTV (WAD) a move back may land at; at most the market's LLTV.
+    /// @param maxLtv Highest LTV (WAD) a move may land at, on either venue; at least `LTV_MARGIN` under
+    /// both Morpho's LLTV and Comet's liquidation factor for the collateral.
     /// @param minSpreadBps How much cheaper, in APR basis points, the other venue must be.
     /// @param minHold Seconds the spread must hold before the loan moves.
     /// @param maxDebt Largest debt, in USDC units, Commuto may move.
@@ -91,9 +94,11 @@ contract Commuto is Mover, AbstractCallback {
         onlyOwner
     {
         MarketParams memory mp = marketParams(marketId);
-        if (maxLtv == 0 || maxLtv > mp.lltv || minSpreadBps < MIN_SPREAD_BPS || minHold < MIN_HOLD || maxDebt == 0) {
-            revert InvalidSettings();
-        }
+        uint256 cometLiquidation = comet.getAssetInfoByAddress(mp.collateralToken).liquidateCollateralFactor;
+        if (
+            maxLtv == 0 || maxLtv + LTV_MARGIN > mp.lltv || maxLtv + LTV_MARGIN > cometLiquidation
+                || minSpreadBps < MIN_SPREAD_BPS || minHold < MIN_HOLD || maxDebt == 0
+        ) revert InvalidSettings();
         if (!_authorized()) revert MissingAuthorization();
 
         settings = Settings(marketId, maxLtv, minSpreadBps, minHold, maxDebt);
@@ -146,7 +151,7 @@ contract Commuto is Mover, AbstractCallback {
         if (owed > s.maxDebt) revert DebtAboveCap(owed, s.maxDebt);
 
         (uint256 debt, uint256 collateral) =
-            toComet ? _morphoToComet(s.marketId, owner) : _cometToMorpho(s.marketId, owner, s.maxLtv);
+            toComet ? _morphoToComet(s.marketId, owner, s.maxLtv) : _cometToMorpho(s.marketId, owner, s.maxLtv);
         emit Moved(toComet, debt, collateral);
     }
 
