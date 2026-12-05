@@ -72,7 +72,7 @@ contract Deploy is Script {
         rc.setTarget(address(commuto));
         vm.stopBroadcast();
         require(rc.destinationChainId() == destChainId && rc.commuto() == address(commuto), "miswired");
-        require(rc.owner() == commuto.owner(), "Reactive contract and Commuto have different owners");
+        require(rc.owner() == vm.envAddress("COMMUTO_OWNER"), "Reactive contract has the wrong owner");
 
         console.log("CommutoReactive", address(rc));
         console.log("Commuto", address(commuto));
