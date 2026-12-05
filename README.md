@@ -9,7 +9,7 @@
 | Track | **Set It and Forget It**, Reactive Omni Buildathon |
 | Reactive contract | [`0x4E8336D49e3A988C5F9ECC3F2bC05E814238F087`](https://lasna.reactscan.net/address/0x4E8336D49e3A988C5F9ECC3F2bC05E814238F087) on Reactive Lasna (5318007) |
 | Commuto | [`0xbDCaa73A0F346Bc1727F2cF519a7f390DcD39c86`](https://sepolia.basescan.org/address/0xbDCaa73A0F346Bc1727F2cF519a7f390DcD39c86) on Base Sepolia (84532) |
-| A move | Morpho -> Compound after a rate spike, live: see [Evidence](#evidence) |
+| A move | [`Moved` Morpho -> Compound](https://sepolia.basescan.org/tx/0x81e41fda6dcb3f9d14266c1c3710e44173ffae724d086ddd626c88f1fdd28371) after a rate spike: 5.000064 USDC, 0.01 WETH, 491k gas |
 | A refusal | [`Refused: DebtAboveCap`](https://sepolia.basescan.org/tx/0x0a549a484fab10be7f83086ea1c4812fd4c0f8252dde4561333a3a1d9a7e6656) (pair 3, retired), then a doubling backoff |
 | Source | Exact match on Sourcify: [Commuto](https://repo.sourcify.dev/84532/0xbDCaa73A0F346Bc1727F2cF519a7f390DcD39c86), [Reactive contract](https://repo.sourcify.dev/5318007/0x4E8336D49e3A988C5F9ECC3F2bC05E814238F087) |
 | Judge console | [cassxbt.github.io/commuto](https://cassxbt.github.io/commuto/): live state, every claim re-checked in your browser, and seven attacks you can fire |
@@ -83,6 +83,8 @@ The loan starts on Morpho, which is cheap. A second test wallet borrows 130 USDC
 | 2 | `Waiting` on the heartbeat: the 30-minute hold has not passed | | [`0x8c757333`](https://lasna.reactscan.net/tx/0x8c757333f98502cca4633830c60ab2bcc64cdcb0fd0ab546e2162d8c8b59d4c9) | [`0xb4665711`](https://sepolia.basescan.org/tx/0xb4665711dd725f221174427794ba03427b238d469629f9b8f54ed39679433564) |
 | R | The owner raises the debt cap to 100 USDC; registering again restarts the hold | | | [`0x84bfd403`](https://sepolia.basescan.org/tx/0x84bfd4033c9f999e064cf73820fb06524720d8695ef00d7764d28b9853308aa0) |
 | 3 | `Armed` again by the rate trigger, 2.2 s after a public `accrueInterest` call | [`0x8660aca9`](https://sepolia.basescan.org/tx/0x8660aca9b6b66f78070980aeeba4748b295cdf1bf7baebc988f7209e063c9f7b) | [`0x53ce853b`](https://lasna.reactscan.net/tx/0x53ce853bddbb30a0e997ab5e2869cf1c5835288b8aeb0b04cbf5b3ee933daae9) | [`0x7774cad0`](https://sepolia.basescan.org/tx/0x7774cad018f567e83ab073749a8a90586f1025fda951c79d1b00138a2e3a9ffc) |
+| 4 | `Moved` to Compound on the heartbeat: 5.000064 USDC and 0.01 WETH, 491k gas (3.434% -> 1.532%) | | [`0x90176550`](https://lasna.reactscan.net/tx/0x901765505eb5ffbc82b1f19674a97def5607c86a82879cc109de6c9ae6b74f9b) | [`0x81e41fda`](https://sepolia.basescan.org/tx/0x81e41fda6dcb3f9d14266c1c3710e44173ffae724d086ddd626c88f1fdd28371) |
+| 5 | `Held` by the rate trigger, woken by the move's own accrual (5.2 s): now on Compound at 1.532% vs Morpho 3.435% | [`0x81e41fda`](https://sepolia.basescan.org/tx/0x81e41fda6dcb3f9d14266c1c3710e44173ffae724d086ddd626c88f1fdd28371) | [`0x96d48ffe`](https://lasna.reactscan.net/tx/0x96d48ffe0f3aad45a83bd8281cd49cfda4c9a09546c5f3be201554b8aef88d80) | [`0xa2e1ae34`](https://sepolia.basescan.org/tx/0xa2e1ae34f9148b0f2b1b9d275005874a249e5b01b08f5615c5195e6a5e741547) |
 <!-- EVIDENCE:END -->
 
 ### Pair 3: the full loop on earlier code (retired)
@@ -115,11 +117,11 @@ Latency is from the Morpho event to Commuto's callback, both on Base Sepolia's m
 
 | Trigger | Samples (s) |
 |---|---|
-| Pair 4 rate path | 1.2, 2.2 |
+| Pair 4 rate path | 1.2, 2.2, 5.2 |
 | Pair 3 rate path | 5.2, 0.8 |
 | Pair 2 rate path, an earlier deployment on a busier market | 0.8, 0.8, 1.4, 1.4, 1.6, 1.6, 1.6 |
 
-Median 1.4 s, n = 11. Heartbeat checks cross Lasna's whole-second clock, so only the rate path is timed.
+Median 1.5 s, n = 12. Heartbeat checks cross Lasna's whole-second clock, so only the rate path is timed.
 
 The baseline is [`bench/poller.py`](bench/poller.py), a keeper that polls the market every 15 s or 60 s. On the same event as pair 4 row 3, Commuto answered in 2.2 s; the 15-second poller noticed after 14 s and the 60-second one after 57 s. On a Base mainnet market over one day, their medians were 6.5 s (n = 26) and 39 s (n = 25), about half the polling period, as expected; one row in each file (307 s and 319 s) is a network outage on the polling machine and is excluded. The raw rows are in [`bench/results/`](bench/results/). A poller's speed is bought with requests; Commuto's comes from the trigger.
 

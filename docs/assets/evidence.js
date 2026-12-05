@@ -71,6 +71,30 @@ export const PAIRS = [
     "base": [
      "0x7774cad018f567e83ab073749a8a90586f1025fda951c79d1b00138a2e3a9ffc"
     ]
+   },
+   {
+    "id": "4",
+    "text": "Moved to Compound on the heartbeat: 5.000064 USDC and 0.01 WETH, 491k gas (3.434% -> 1.532%)",
+    "origin": [],
+    "lasna": [
+     "0x901765505eb5ffbc82b1f19674a97def5607c86a82879cc109de6c9ae6b74f9b"
+    ],
+    "base": [
+     "0x81e41fda6dcb3f9d14266c1c3710e44173ffae724d086ddd626c88f1fdd28371"
+    ]
+   },
+   {
+    "id": "5",
+    "text": "Held by the rate trigger, woken by the move's own accrual (5.2 s): now on Compound at 1.532% vs Morpho 3.435%",
+    "origin": [
+     "0x81e41fda6dcb3f9d14266c1c3710e44173ffae724d086ddd626c88f1fdd28371"
+    ],
+    "lasna": [
+     "0x96d48ffe0f3aad45a83bd8281cd49cfda4c9a09546c5f3be201554b8aef88d80"
+    ],
+    "base": [
+     "0xa2e1ae34f9148b0f2b1b9d275005874a249e5b01b08f5615c5195e6a5e741547"
+    ]
    }
   ]
  },
