@@ -4,29 +4,43 @@
 <meta charset="utf-8" />
 <meta name="viewport" content="width=device-width, initial-scale=1" />
 <title>Console — Commuto</title>
-<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns=%22http://www.w3.org/2000/svg%22 viewBox=%220 0 32 32%22%3E%3Crect width=%2232%22 height=%2232%22 rx=%228%22 fill=%22%2308090b%22/%3E%3Ccircle cx=%229%22 cy=%2221%22 r=%223.5%22 fill=%22%235b8cff%22/%3E%3Ccircle cx=%2223%22 cy=%2221%22 r=%223.5%22 fill=%22%235b8cff%22/%3E%3Cpath d=%22M9 17.5C11 8 21 8 23 17.5%22 stroke=%22%23eef0f3%22 stroke-width=%222.2%22 fill=%22none%22/%3E%3C/svg%3E" />
+<meta name="description" content="Live on-chain state of Commuto: loan venue, Morpho and Compound rates, hold timer, callback fuel, recent Checked receipts, and contract wiring." />
+<meta property="og:type" content="website" />
+<meta property="og:site_name" content="Commuto" />
+<meta property="og:title" content="Live Console — Commuto" />
+<meta property="og:description" content="Read Commuto's live loan venue, borrow APR spread, hold timer, fuel runway, and Checked receipts directly from Reactive Lasna and Base Sepolia." />
+<meta property="og:url" content="https://cassxbt.github.io/commuto/console.html" />
+<meta property="og:image" content="https://cassxbt.github.io/commuto/assets/og.png" />
+<meta property="og:image:width" content="1200" />
+<meta property="og:image:height" content="630" />
+<meta name="twitter:card" content="summary_large_image" />
+<meta name="twitter:title" content="Live Console — Commuto" />
+<meta name="twitter:description" content="Live on-chain telemetry for Commuto on Reactive Lasna and Base Sepolia, read directly from RPC with no wallet." />
+<meta name="twitter:image" content="https://cassxbt.github.io/commuto/assets/og.png" />
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns=%22http://www.w3.org/2000/svg%22 viewBox=%220 0 32 32%22%3E%3Crect width=%2232%22 height=%2232%22 rx=%228%22 fill=%22%2307090c%22/%3E%3Ccircle cx=%229%22 cy=%2221%22 r=%223.5%22 fill=%22%235b8cff%22/%3E%3Ccircle cx=%2223%22 cy=%2221%22 r=%223.5%22 fill=%22%235b8cff%22/%3E%3Cpath d=%22M9 17.5C11 8 21 8 23 17.5%22 stroke=%22%23f2f4f8%22 stroke-width=%222.2%22 fill=%22none%22/%3E%3C/svg%3E" />
 <link rel="stylesheet" href="assets/site.css" />
 <style>
   .top { display: flex; align-items: end; justify-content: space-between; gap: 24px; flex-wrap: wrap; margin-bottom: 28px; }
   .kpi { padding: 22px 24px; }
   .kpi .mid, .kpi .big { margin-top: 12px; }
-  .kpi p { margin: 8px 0 0; font-size: 13px; color: var(--muted); }
+  .kpi p { margin: 8px 0 0; font-size: 13.5px; color: var(--muted); line-height: 1.5; }
   .wide { grid-column: span 2; }
   .hold { padding: 24px; display: grid; grid-template-columns: 132px 1fr; gap: 24px; align-items: center; }
   .ring { width: 132px; height: 132px; }
   .ring circle { fill: none; stroke-width: 10; }
   .ring .bg { stroke: var(--panel-2); }
-  .ring .fg { stroke: var(--accent); stroke-linecap: round; transform: rotate(-90deg); transform-origin: 50% 50%; transition: stroke-dashoffset 1s var(--ease); }
-  .ring text { fill: var(--ink); font: 600 22px var(--sans); text-anchor: middle; dominant-baseline: middle; }
+  .ring .fg { stroke: var(--accent); stroke-linecap: round; transform: rotate(-90deg); transform-origin: 50% 50%; transition: stroke-dashoffset 880ms var(--ease); }
+  .ring text { fill: var(--ink); font: 600 21px var(--sans); text-anchor: middle; dominant-baseline: middle; font-variant-numeric: tabular-nums; }
   .hold h3 { font-size: 20px; margin: 10px 0 8px; }
-  .hold p { margin: 0; color: var(--ink-2); font-size: 14.5px; }
-  .kv { display: grid; grid-template-columns: auto 1fr; gap: 10px 20px; padding: 20px 24px; font-size: 14px; }
+  .hold p { margin: 0; color: var(--ink-2); font-size: 14.5px; line-height: 1.6; }
+  .kv { display: grid; grid-template-columns: auto 1fr; gap: 11px 20px; padding: 20px 24px; font-size: 14px; }
   .kv dt { color: var(--muted); }
-  .kv dd { margin: 0; color: var(--ink); text-align: right; }
-  .stream td:first-child { width: 120px; }
-  .rates { display: flex; gap: 8px; align-items: baseline; font-variant-numeric: tabular-nums; }
+  .kv dd { margin: 0; color: var(--ink); text-align: right; font-weight: 500; }
+  .stream td:first-child { width: 124px; }
+  .rates { display: flex; gap: 8px; align-items: baseline; font-variant-numeric: tabular-nums; white-space: nowrap; }
   .rates .arrow { color: var(--muted); }
   @media (max-width: 960px) { .wide { grid-column: auto; } .hold { grid-template-columns: 1fr; } }
+  @media (max-width: 640px) { .kv { padding: 16px; font-size: 13.5px; } .hold { padding: 20px; } .kpi { padding: 18px 20px; } }
 </style>
 </head>
 <body>
@@ -62,21 +76,25 @@
     </div>
   </section>
 
-  <section>
+  <section class="reveal">
     <div class="panel stream">
       <div class="panel-head"><h3>Receipts: every recent check</h3><span class="label" id="stream-note">Checked events from Commuto</span></div>
-      <table>
-        <thead><tr><th>Outcome</th><th>Rates seen</th><th>Block</th><th>Callback</th></tr></thead>
-        <tbody id="stream"><tr><td colspan="4"><span class="skeleton" style="width:60%"></span></td></tr></tbody>
-      </table>
+      <div class="table-scroll">
+        <table>
+          <thead><tr><th>Outcome</th><th>Rates seen</th><th>Block</th><th>Callback</th></tr></thead>
+          <tbody id="stream"><tr><td colspan="4"><span class="skeleton" style="width:60%"></span></td></tr></tbody>
+        </table>
+      </div>
     </div>
   </section>
 
-  <section>
+  <section class="reveal">
     <div class="grid g2">
       <div class="panel">
         <div class="panel-head"><h3>Wiring</h3><span class="label">Re-read now</span></div>
-        <table><tbody id="wiring"><tr><td><span class="skeleton"></span></td></tr></tbody></table>
+        <div class="table-scroll">
+          <table><tbody id="wiring"><tr><td><span class="skeleton"></span></td></tr></tbody></table>
+        </div>
       </div>
       <div class="panel">
         <div class="panel-head"><h3>The owner&rsquo;s settings</h3><span class="label">settings()</span></div>
@@ -93,10 +111,11 @@
 </main>
 
 <script type="module">
-import { shell, live, receipts, call, $, pct, ago, clock, short, EXPLORER, REACTIVE, COMMUTO, SEL, addressOf, words, same } from "./assets/chain.js";
+import { shell, live, receipts, call, $, pct, ago, clock, short, EXPLORER, REACTIVE, COMMUTO, CALLBACK_PROXY, SYSTEM, SEL, addressOf, words, same, animateNumber } from "./assets/chain.js";
 shell("console.html");
 
 const BURN_PER_DAY = 1.1;
+const padAddr = (a) => a.slice(2).toLowerCase().padStart(64, "0");
 const set = (id, text) => { const el = $(id); if (el.textContent !== text) { el.textContent = text; el.classList.remove("flash"); void el.offsetWidth; el.classList.add("flash"); } };
 
 async function paint() {
@@ -105,18 +124,20 @@ async function paint() {
     set("read-at", `${clock(s.now)} · block ${s.block.toLocaleString("en-US")}`);
     set("k-venue", s.onMorpho ? "Morpho" : "Compound");
     $("k-debt").textContent = `${s.debt.toFixed(6)} USDC borrowed`;
-    set("k-current", pct(s.current, 3));
-    set("k-dest", pct(s.destination, 3));
+    animateNumber($("k-current"), s.current, (v) => pct(v, 3));
+    animateNumber($("k-dest"), s.destination, (v) => pct(v, 3));
     $("k-feasible").textContent = `${s.onMorpho ? "Compound" : "Morpho"} · ${s.feasible ? "has the cash" : "lacks the cash"}`;
     const gap = Math.round((s.current - s.destination) * 100);
-    set("k-gap", `${gap >= 0 ? "+" : ""}${gap} bps`);
+    animateNumber($("k-gap"), gap, (v) => `${Math.round(v) >= 0 ? "+" : ""}${Math.round(v)} bps`);
     $("k-thr").textContent = `needs ${s.minSpreadBps} bps · ${gap >= s.minSpreadBps ? "cleared" : "not cleared"}`;
 
     let pill = "Held", title = "Holding still.", body = "Staying on this lender pays. Nothing to do.", frac = 0, ring = "–";
     if (s.retryAfter > s.now) {
       pill = "Cooldown"; title = `Cooling down until ${clock(s.retryAfter)}.`;
       body = "After a move, a 6-hour lockout. After a refusal, a backoff that doubles: 1 h, 2 h … 32 h.";
-      ring = ago(s.retryAfter - s.now).split(" ").slice(0, 2).join(" ");
+      const rem = s.retryAfter - s.now;
+      frac = Math.max(0, Math.min(1, 1 - rem / 21600));
+      ring = ago(rem).split(" ").slice(0, 2).join(" ");
     } else if (s.spreadSince) {
       const due = s.spreadSince + s.minHold;
       frac = Math.min(1, (s.now - s.spreadSince) / s.minHold);
@@ -125,13 +146,14 @@ async function paint() {
       body = due > s.now ? `Armed at ${clock(s.spreadSince)}. If the next check still sees the gap after the hold, Commuto moves the loan.` : "The next check that still sees the gap moves the loan, after a fresh quote once Morpho accrues.";
       ring = `${Math.round(frac * 100)}%`;
     }
-    const p = $("h-pill"); p.className = `pill ${pill}`; p.textContent = pill;
+    const p = $("h-pill");
+    if (p.textContent !== pill) { p.className = `pill ${pill} pop`; p.textContent = pill; }
     set("h-title", title); $("h-body").textContent = body;
     $("ring").style.strokeDashoffset = String(351.86 * (1 - frac));
     $("ring-text").textContent = ring;
 
-    set("b-react", `${s.reactiveReact.toFixed(3)} test REACT`);
-    set("b-eth", `${s.commutoEth.toFixed(5)} ETH`);
+    animateNumber($("b-react"), s.reactiveReact, (v) => `${v.toFixed(3)} test REACT`);
+    animateNumber($("b-eth"), s.commutoEth, (v) => `${v.toFixed(5)} ETH`);
     set("b-runway", `about ${Math.floor(s.reactiveReact / BURN_PER_DAY)} days`);
     set("b-ref", String(s.refusals));
     $("c-spread").textContent = `${s.minSpreadBps} bps`;
@@ -149,7 +171,7 @@ async function stream(s) {
   if (!s) return;
   try {
     const rows = await receipts(s.block);
-    $("stream").innerHTML = rows.length ? rows.map((r) => `<tr>
+    $("stream").innerHTML = rows.length ? rows.map((r) => `<tr class="slide-in">
       <td><span class="pill ${r.outcome}">${r.outcome}</span></td>
       <td><div class="rates"><span>${r.onMorpho ? "Morpho" : "Compound"} ${pct(r.current, 3)}</span><span class="arrow">→</span><span>${r.onMorpho ? "Compound" : "Morpho"} ${pct(r.destination, 3)}</span></div></td>
       <td class="num mono">${r.block.toLocaleString("en-US")}</td>
@@ -166,10 +188,12 @@ async function wiring() {
     ["Reactive contract targets Commuto", async () => same(addressOf(await call("lasna", REACTIVE, SEL.commuto)), COMMUTO)],
     ["It calls back to Base Sepolia (84532)", async () => words(await call("lasna", REACTIVE, SEL.destChain))[0] === 84532n],
     ["Commuto accepts only that Reactive contract", async () => same(addressOf(await call("base", COMMUTO, SEL.callbackSender)), REACTIVE)],
+    ["Reactive contract owes nothing to Reactive", async () => words(await call("lasna", SYSTEM, SEL.debt + padAddr(REACTIVE)))[0] === 0n],
+    ["Commuto owes nothing to the callback proxy", async () => words(await call("base", CALLBACK_PROXY, SEL.debt + padAddr(COMMUTO)))[0] === 0n],
     ["Both halves have the same owner", async () => same(addressOf(await call("lasna", REACTIVE, SEL.owner)), addressOf(await call("base", COMMUTO, SEL.owner)))],
   ];
   const out = await Promise.all(checks.map(async ([name, fn]) => { try { return [name, (await fn()) ? "confirmed" : "failed"]; } catch { return [name, "unavailable"]; } }));
-  $("wiring").innerHTML = out.map(([n, v]) => `<tr><td>${n}</td><td style="text-align:right"><span class="pill ${v}">${v}</span></td></tr>`).join("");
+  $("wiring").innerHTML = out.map(([n, v]) => `<tr><td>${n}</td><td style="text-align:right"><span class="pill ${v} pop">${v}</span></td></tr>`).join("");
 }
 
 let last;

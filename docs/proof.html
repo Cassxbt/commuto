@@ -4,7 +4,20 @@
 <meta charset="utf-8" />
 <meta name="viewport" content="width=device-width, initial-scale=1" />
 <title>Proof — Commuto</title>
-<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns=%22http://www.w3.org/2000/svg%22 viewBox=%220 0 32 32%22%3E%3Crect width=%2232%22 height=%2232%22 rx=%228%22 fill=%22%2308090b%22/%3E%3Ccircle cx=%229%22 cy=%2221%22 r=%223.5%22 fill=%22%235b8cff%22/%3E%3Ccircle cx=%2223%22 cy=%2221%22 r=%223.5%22 fill=%22%235b8cff%22/%3E%3Cpath d=%22M9 17.5C11 8 21 8 23 17.5%22 stroke=%22%23eef0f3%22 stroke-width=%222.2%22 fill=%22none%22/%3E%3C/svg%3E" />
+<meta name="description" content="Every transaction in Commuto's README re-read directly from Reactive Lasna and Base Sepolia in your browser, with a live tamper check." />
+<meta property="og:type" content="website" />
+<meta property="og:site_name" content="Commuto" />
+<meta property="og:title" content="On-Chain Proof Verifier — Commuto" />
+<meta property="og:description" content="Re-verify every origin event, Lasna request, and Base Sepolia callback in your browser. Tamper with a row and watch the chain refute it." />
+<meta property="og:url" content="https://cassxbt.github.io/commuto/proof.html" />
+<meta property="og:image" content="https://cassxbt.github.io/commuto/assets/og.png" />
+<meta property="og:image:width" content="1200" />
+<meta property="og:image:height" content="630" />
+<meta name="twitter:card" content="summary_large_image" />
+<meta name="twitter:title" content="On-Chain Proof Verifier — Commuto" />
+<meta name="twitter:description" content="Every transaction in Commuto's README re-checked live in your browser from Reactive Lasna and Base Sepolia." />
+<meta name="twitter:image" content="https://cassxbt.github.io/commuto/assets/og.png" />
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns=%22http://www.w3.org/2000/svg%22 viewBox=%220 0 32 32%22%3E%3Crect width=%2232%22 height=%2232%22 rx=%228%22 fill=%22%2307090c%22/%3E%3Ccircle cx=%229%22 cy=%2221%22 r=%223.5%22 fill=%22%235b8cff%22/%3E%3Ccircle cx=%2223%22 cy=%2221%22 r=%223.5%22 fill=%22%235b8cff%22/%3E%3Cpath d=%22M9 17.5C11 8 21 8 23 17.5%22 stroke=%22%23f2f4f8%22 stroke-width=%222.2%22 fill=%22none%22/%3E%3C/svg%3E" />
 <link rel="stylesheet" href="assets/site.css" />
 <style>
   .score { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 16px; margin: 8px 0 28px; }
@@ -14,19 +27,25 @@
   .controls { display: flex; gap: 12px; flex-wrap: wrap; align-items: center; margin-bottom: 18px; }
   .controls .note { font-size: 13.5px; color: var(--muted); }
   .pair-head { display: flex; align-items: baseline; justify-content: space-between; gap: 16px; flex-wrap: wrap; padding: 20px 24px; border-bottom: 1px solid var(--line); }
-  .pair-head p { margin: 6px 0 0; font-size: 14px; color: var(--muted); max-width: 720px; }
+  .pair-head p { margin: 6px 0 0; font-size: 14px; color: var(--muted); max-width: 64ch; }
   td.id { width: 48px; font: 600 13px var(--mono); color: var(--muted); }
-  td.what { color: var(--ink); }
-  td.what .why { display: block; margin-top: 6px; font-size: 13px; color: var(--bad); }
+  td.what { color: var(--ink); min-width: 220px; }
+  td.what .why { display: block; margin-top: 6px; font-size: 13px; color: var(--bad); font-weight: 500; }
   .legs { display: flex; flex-direction: column; gap: 6px; }
-  .leg { display: flex; align-items: center; gap: 8px; font-size: 12.5px; }
+  .leg { display: flex; align-items: center; gap: 8px; font-size: 12.5px; white-space: nowrap; }
   .leg .k { width: 64px; font: 500 10.5px/1 var(--mono); letter-spacing: 0.08em; text-transform: uppercase; color: var(--muted); }
-  .leg .v { width: 9px; height: 9px; border-radius: 50%; background: var(--line-2); flex: none; }
-  .leg .v.confirmed { background: var(--ok); } .leg .v.failed { background: var(--bad); } .leg .v.unavailable { background: var(--warn); } .leg .v.checking { background: var(--accent); animation: blink 0.9s infinite; }
-  td.verdict { width: 150px; text-align: right; }
+  .leg .v { width: 9px; height: 9px; border-radius: 50%; background: var(--line-2); flex: none; transition: background-color 220ms var(--ease), transform 220ms var(--ease); }
+  .leg .v.confirmed { background: var(--ok); transform: scale(1.06); }
+  .leg .v.failed { background: var(--bad); transform: scale(1.08); }
+  .leg .v.unavailable { background: var(--warn); }
+  .leg .v.checking { background: var(--accent); animation: blink 0.9s infinite; }
+  td.verdict { width: 146px; text-align: right; }
   .rules { margin-top: 28px; }
-  .rules li { margin: 8px 0; color: var(--ink-2); }
+  .rules ul { padding-left: 20px; margin: 14px 0 0; }
+  .rules li { margin: 9px 0; color: var(--ink-2); line-height: 1.62; }
+  .rules b { color: var(--ink); font-weight: 560; }
   @media (max-width: 960px) { .score { grid-template-columns: repeat(2, minmax(0, 1fr)); } td.verdict { width: auto; } }
+  @media (max-width: 640px) { .pair-head { padding: 16px; } }
 </style>
 </head>
 <body>
@@ -50,7 +69,7 @@
     </div>
     <div id="pairs" class="grid" style="gap:24px"></div>
 
-    <div class="panel pad rules">
+    <div class="panel pad rules reveal">
       <h3>What each check requires</h3>
       <ul>
         <li><b>Origin</b> (Base Sepolia): the transaction emitted Morpho&rsquo;s <span class="mono">AccrueInterest</span>.</li>
@@ -64,15 +83,14 @@
 </main>
 
 <script type="module">
-import { shell, legsOf, verifyLeg, pool, $, short, EXPLORER } from "./assets/chain.js";
+import { shell, legsOf, verifyLeg, pool, $, short, EXPLORER, animateNumber } from "./assets/chain.js";
 import { PAIRS } from "./assets/evidence.js";
 shell("proof.html");
 
 const TITLES = [
-  ["Pair 4, the current code", "Deployed from the latest commit. The loan starts on Morpho; a second wallet spikes Morpho's rate."],
+  ["Pair 4, the current code", "Deployed from the latest commit. The loan started on Morpho; a second wallet spiked Morpho's rate and Commuto moved the loan to Compound."],
   ["Pair 3, the full loop on earlier code (retired)", "Deployed before three later safety changes, then retired. Its loan moved from Compound to Morpho."],
 ];
-const OUT = ["Armed", "Waiting", "Moved", "Refused", "Cooldown", "Held"];
 const rows = [];
 
 function render() {
@@ -80,20 +98,22 @@ function render() {
     <div class="panel">
       <div class="pair-head"><div><h3>${TITLES[p]?.[0] ?? "Pair"}</h3><p>${TITLES[p]?.[1] ?? ""}</p></div>
         <div class="mono muted">Reactive <a href="${EXPLORER.lasna("address", pair.reactive)}">${short(pair.reactive)}</a> &middot; Commuto <a href="${EXPLORER.base("address", pair.commuto)}">${short(pair.commuto)}</a></div></div>
-      <table><thead><tr><th>#</th><th>What happened</th><th>Transactions</th><th style="text-align:right">Verdict</th></tr></thead>
-      <tbody>${pair.rows.map((row, r) => {
-        const key = `${p}-${r}`;
-        rows.push({ key, pair, row: { ...row }, original: row.text });
-        return `<tr id="r-${key}"><td class="id">${row.id}</td><td class="what"><span id="t-${key}">${row.text}</span><span class="why" id="w-${key}"></span></td>
-          <td><div class="legs" id="l-${key}"></div></td><td class="verdict"><span class="pill checking" id="v-${key}">Queued</span></td></tr>`;
-      }).join("")}</tbody></table>
+      <div class="table-scroll">
+        <table><thead><tr><th>#</th><th>What happened</th><th>Transactions</th><th style="text-align:right">Verdict</th></tr></thead>
+        <tbody>${pair.rows.map((row, r) => {
+          const key = `${p}-${r}`;
+          rows.push({ key, pair, row: { ...row }, original: row.text });
+          return `<tr id="r-${key}"><td class="id">${row.id}</td><td class="what"><span id="t-${key}">${row.text}</span><span class="why" id="w-${key}"></span></td>
+            <td><div class="legs" id="l-${key}"></div></td><td class="verdict"><span class="pill checking" id="v-${key}">Queued</span></td></tr>`;
+        }).join("")}</tbody></table>
+      </div>
     </div>`).join("");
 }
 
 function tally() {
   const n = { confirmed: 0, failed: 0, unavailable: 0, reported: 0 };
   rows.forEach((r) => r.verdict && n[r.verdict]++);
-  for (const k in n) $(`n-${k}`).textContent = n[k];
+  for (const k in n) animateNumber($(`n-${k}`), n[k], (v) => String(Math.round(v)), 240);
 }
 
 async function check(entry) {
@@ -102,10 +122,11 @@ async function check(entry) {
   const legEl = $(`l-${key}`);
   legEl.innerHTML = legs.map((l, i) => `<div class="leg"><span class="v checking" id="g-${key}-${i}"></span><span class="k">${l.kind}</span><a class="mono" href="${EXPLORER[l.chain]("tx", l.hash)}">${short(l.hash, 6)}</a></div>`).join("") || `<span class="muted">No transaction</span>`;
   const pill = $(`v-${key}`);
+  const tr = $(`r-${key}`);
   pill.className = "pill checking"; pill.textContent = "Checking";
   $(`w-${key}`).textContent = "";
-  $(`r-${key}`).classList.remove("row-failed");
-  if (!legs.length) { entry.verdict = "reported"; pill.className = "pill reported"; pill.textContent = "Reported"; tally(); return; }
+  tr.classList.remove("row-failed", "row-resolved");
+  if (!legs.length) { entry.verdict = "reported"; pill.className = "pill reported pop"; pill.textContent = "Reported"; tally(); return; }
   const results = await Promise.all(legs.map(async (leg, i) => {
     const res = await verifyLeg(leg, pair);
     $(`g-${key}-${i}`).className = `v ${res.verdict}`;
@@ -114,17 +135,18 @@ async function check(entry) {
   const failed = results.find((r) => r.verdict === "failed");
   const unavailable = results.find((r) => r.verdict === "unavailable");
   entry.verdict = failed ? "failed" : unavailable ? "unavailable" : "confirmed";
-  pill.className = `pill ${entry.verdict}`;
+  pill.className = `pill ${entry.verdict} pop`;
   pill.textContent = entry.verdict[0].toUpperCase() + entry.verdict.slice(1);
-  if (failed) { $(`w-${key}`).textContent = `Chain disagrees: ${failed.detail}`; $(`r-${key}`).classList.add("row-failed"); }
+  if (failed) { $(`w-${key}`).textContent = `Chain disagrees: ${failed.detail}`; tr.classList.add("row-failed"); }
   else if (unavailable) $(`w-${key}`).textContent = `Not checked: ${unavailable.detail}`;
+  else { void tr.offsetWidth; tr.classList.add("row-resolved"); }
   tally();
 }
 
 async function runAll() {
   $("rerun").disabled = true;
   rows.forEach((r) => (r.verdict = null)); tally();
-  await pool(rows, 4, check);
+  await pool(rows, 2, check);
   $("rerun").disabled = false;
 }
 

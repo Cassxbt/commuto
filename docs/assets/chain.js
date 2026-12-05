@@ -4,6 +4,7 @@ export const REACTIVE = "0x4E8336D49e3A988C5F9ECC3F2bC05E814238F087";
 export const COMMUTO = "0xbDCaa73A0F346Bc1727F2cF519a7f390DcD39c86";
 export const CALLBACK_PROXY = "0x476F44b11F5C942c58f4c8E3d0300E5710743585";
 export const MORPHO = "0xBBBBBbbBBb9cC5e90e3b3Af64bdAF62C37EEFFCb";
+export const SYSTEM = "0x8888888888888888888888888888888888888888";
 export const MARKET = "0x8de7f457d348380a9d9bfc69f685025a854ae00d332598de7ca60d320d4ef434";
 export const REPO = "https://github.com/Cassxbt/commuto";
 
@@ -37,6 +38,11 @@ export const ERRORS = {
 };
 export const OUTCOMES = ["NotRegistered", "NoPosition", "Held", "Armed", "Waiting", "Cooldown", "LowGas", "Moved", "Refused"];
 const TRIGGERS = ["heartbeat", "rate"];
+const claimedOutcome = (text) =>
+  OUTCOMES.find((o) => o === text.trim().split(/\s+/)[0]) ??
+  OUTCOMES.find((o) => new RegExp(`\\b${o}\\b`).test(text));
+const claimedTrigger = (text) =>
+  /on the heartbeat/i.test(text) ? "heartbeat" : /by the rate trigger/i.test(text) ? "rate" : undefined;
 
 export const SEL = {
   quote: "0x999b93af",
@@ -46,6 +52,9 @@ export const SEL = {
   callbackSender: "0x1dc18e11",
   destChain: "0xb0750611",
   owner: "0x8da5cb5b",
+  debt: "0x9b6c56ec",
+  heartbeatOn: "0x396d1729",
+  rateFeedOn: "0x58512e56",
 };
 
 export async function rpc(chain, method, params) {
@@ -172,15 +181,17 @@ const LEGS = {
   async origin({ hash }) {
     const r = await rpc("base", "eth_getTransactionReceipt", [hash]);
     if (!r) return "no such transaction";
+    if (r.status !== "0x1") return "transaction reverted";
     return logsOf(r, MORPHO, TOPIC.accrueInterest).length ? null : "no Morpho AccrueInterest event";
   },
   async request({ hash, text }, { reactive }) {
     const r = await rpc("lasna", "eth_getTransactionReceipt", [hash]);
     if (!r) return "no such transaction";
+    if (r.status !== "0x1") return "transaction reverted";
     const req = logsOf(r, reactive, TOPIC.checkRequested)[0];
     if (!req) return "no CheckRequested from the Reactive contract";
     const trigger = TRIGGERS[Number(words(req.data)[0])];
-    const named = TRIGGERS.find((t) => new RegExp(t, "i").test(text));
+    const named = claimedTrigger(text);
     return named && named !== trigger ? `trigger was ${trigger}` : null;
   },
   async callback({ hash, text }, { commuto }) {
@@ -190,7 +201,7 @@ const LEGS = {
     ]);
     if (!r) return "no such transaction";
     if (r.status !== "0x1") return "transaction reverted";
-    const claimed = OUTCOMES.find((o) => new RegExp(`\\b${o}\\b`).test(text));
+    const claimed = claimedOutcome(text);
     const checked = logsOf(r, commuto, TOPIC.checked)[0];
     if (!checked) return "no Checked event from Commuto";
     if (!same(tx.to, CALLBACK_PROXY)) return "not delivered by the callback proxy";
@@ -207,7 +218,7 @@ const LEGS = {
       const moved = logsOf(r, commuto, TOPIC.moved)[0];
       if (!moved) return "no Moved event";
       const [toComet] = words(moved.data);
-      if (/to Compound|to Comet/i.test(text) && toComet !== 1n) return "moved to Morpho";
+      if (/to (Compound|Comet)/i.test(text) && toComet !== 1n) return "moved to Morpho";
       if (/to Morpho/i.test(text) && toComet !== 0n) return "moved to Compound";
     }
     return null;
@@ -215,7 +226,7 @@ const LEGS = {
 };
 
 export function legsOf(row) {
-  const isCheck = OUTCOMES.some((o) => new RegExp(`\\b${o}\\b`).test(row.text));
+  const isCheck = Boolean(claimedOutcome(row.text));
   if (!isCheck) {
     return [
       ...row.lasna.map((hash) => ({ kind: "setup", chain: "lasna", hash })),
@@ -237,6 +248,68 @@ export async function pool(items, limit, fn) {
       await fn(item, i);
     }
   }));
+}
+
+export const reducedMotion = () => window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+
+// Smooth numeric ticker when live chain figures arrive or change.
+const prevNums = new WeakMap();
+export function animateNumber(el, target, format, duration = 420) {
+  if (!el || !Number.isFinite(target)) return;
+  const from = prevNums.has(el) ? prevNums.get(el) : 0;
+  prevNums.set(el, target);
+  if (reducedMotion() || Math.abs(target - from) < 1e-9 || (Number.isInteger(target) && Number.isInteger(from) && Math.abs(target - from) <= 1)) {
+    el.textContent = format(target);
+    return;
+  }
+  const start = performance.now();
+  const step = (now) => {
+    const t = Math.min(1, (now - start) / duration);
+    const eased = 1 - Math.pow(1 - t, 3);
+    el.textContent = format(from + (target - from) * eased);
+    if (t < 1) requestAnimationFrame(step);
+    else el.textContent = format(target);
+  };
+  requestAnimationFrame(step);
+}
+
+// Scroll-reveal with subtle child stagger across every page.
+export function initMotion() {
+  const sections = [...document.querySelectorAll("main section, .reveal")];
+  const unique = [...new Set(sections)];
+  unique.forEach((sec) => {
+    if (!sec.classList.contains("reveal") && !sec.classList.contains("first")) {
+      sec.classList.add("reveal");
+    }
+    const items = sec.querySelectorAll(".grid > .panel, .grid > a.panel, .gates > .gate, .score > .panel, .attacks > .attack");
+    items.forEach((child, idx) => {
+      child.classList.add("stagger-child");
+      child.style.setProperty("--d", `${Math.min(idx * 42, 320)}ms`);
+    });
+  });
+
+  if (reducedMotion() || typeof IntersectionObserver === "undefined") {
+    document.querySelectorAll(".reveal, .stagger-child").forEach((el) => el.classList.add("in"));
+    return;
+  }
+
+  const io = new IntersectionObserver(
+    (entries) => {
+      for (const e of entries) {
+        if (e.isIntersecting) {
+          e.target.classList.add("in");
+          io.unobserve(e.target);
+        }
+      }
+    },
+    { threshold: 0.06, rootMargin: "0px 0px -24px 0px" }
+  );
+  document.querySelectorAll(".reveal").forEach((el) => io.observe(el));
+
+  // Immediately reveal first-section staggered cards on mount.
+  requestAnimationFrame(() => {
+    document.querySelectorAll("section.first .stagger-child").forEach((el) => el.classList.add("in"));
+  });
 }
 
 const PAGES = [
@@ -264,6 +337,7 @@ export function shell(active) {
       <div class="mono">Reactive contract <a href="${EXPLORER.lasna("address", REACTIVE)}">${short(REACTIVE)}</a> &middot; Commuto <a href="${EXPLORER.base("address", COMMUTO)}">${short(COMMUTO)}</a></div>
       <div>Built by cassxbt for the Reactive Omni Buildathon, Set It and Forget It track. MIT. Testnets only; unaudited.</div>
     </footer>`);
+  initMotion();
   const tick = async () => {
     try {
       const n = parseInt(await rpc("base", "eth_blockNumber", []), 16);
