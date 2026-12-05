@@ -13,6 +13,11 @@ interface IComet {
     function borrowBalanceOf(address account) external view returns (uint256);
     function collateralBalanceOf(address account, address asset) external view returns (uint128);
     function isBorrowCollateralized(address account) external view returns (bool);
+    function getUtilization() external view returns (uint256);
+    function totalBorrow() external view returns (uint256);
+    function totalSupply() external view returns (uint256);
+    /// Borrow rate per second, in WAD.
+    function getBorrowRate(uint256 utilization) external view returns (uint64);
     function userBasic(address account)
         external
         view

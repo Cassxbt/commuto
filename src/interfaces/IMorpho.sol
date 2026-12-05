@@ -9,6 +9,15 @@ struct MarketParams {
     uint256 lltv;
 }
 
+struct Market {
+    uint128 totalSupplyAssets;
+    uint128 totalSupplyShares;
+    uint128 totalBorrowAssets;
+    uint128 totalBorrowShares;
+    uint128 lastUpdate;
+    uint128 fee;
+}
+
 interface IMorpho {
     function flashLoan(address token, uint256 assets, bytes calldata data) external;
     function accrueInterest(MarketParams memory marketParams) external;
@@ -59,4 +68,9 @@ interface IMorphoFlashLoanCallback {
 interface IOracle {
     /// Collateral price in loan-token units, scaled by 1e36.
     function price() external view returns (uint256);
+}
+
+interface IIrm {
+    /// Borrow rate per second, in WAD.
+    function borrowRateView(MarketParams memory marketParams, Market memory market) external view returns (uint256);
 }
