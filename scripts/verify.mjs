@@ -10,8 +10,8 @@ const flag = (name) => {
   return i > 0 ? process.argv[i + 1] : undefined;
 };
 const RPC = {
-  lasna: flag("--lasna") ?? "https://lasna-rpc.rnk.dev/",
-  base: flag("--base") ?? "https://sepolia.base.org",
+  lasna: flag("--lasna") ? [flag("--lasna")] : ["https://lasna-rpc.rnk.dev/"],
+  base: flag("--base") ? [flag("--base")] : ["https://sepolia.base.org", "https://base-sepolia-rpc.publicnode.com"],
 };
 
 const REACTIVE = "0x4E8336D49e3A988C5F9ECC3F2bC05E814238F087";
@@ -43,14 +43,23 @@ const claimedTrigger = (text) => (/on the heartbeat/i.test(text) ? "heartbeat" :
 const zero = (hex) => words(hex)[0] === 0n;
 
 async function rpc(chain, method, params) {
-  const res = await fetch(RPC[chain], {
-    method: "POST",
-    headers: { "content-type": "application/json" },
-    body: JSON.stringify({ jsonrpc: "2.0", id: 1, method, params }),
-  });
-  const body = await res.json();
-  if (body.error) throw new Error(body.error.message);
-  return body.result;
+  let lastErr;
+  for (const url of RPC[chain]) {
+    try {
+      const res = await fetch(url, {
+        method: "POST",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify({ jsonrpc: "2.0", id: 1, method, params }),
+      });
+      if (!res.ok) throw new Error(`HTTP ${res.status}`);
+      const body = await res.json();
+      if (body.error) throw new Error(body.error.message);
+      return body.result;
+    } catch (e) {
+      lastErr = e;
+    }
+  }
+  throw lastErr;
 }
 
 const call = (chain, to, data) => rpc(chain, "eth_call", [{ to, data }, "latest"]);

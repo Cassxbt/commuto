@@ -212,7 +212,7 @@ export const PAIRS = [
    },
    {
     "id": "10",
-    "text": "Moved to Morpho on the heartbeat: 5.000025 USDC and 0.01 WETH, 420k gas",
+    "text": "Moved to Morpho on the heartbeat: 5.000024 USDC and 0.01 WETH, 420k gas",
     "origin": [],
     "lasna": [
      "0x8d9ee8d0047143c02fbb9d1f0b8c4de048eef45c5b5b998f6c04028fefa833db"

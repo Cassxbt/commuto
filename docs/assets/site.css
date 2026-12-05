@@ -613,6 +613,10 @@ td a.mono {
   line-height: 1.6;
 }
 
+.foot a {
+  white-space: nowrap;
+}
+
 .foot strong {
   color: var(--ink);
   font-weight: 580;
@@ -726,6 +730,13 @@ td a.mono {
   .nav {
     padding: 13px 18px;
   }
+  .nav nav {
+    gap: 2px;
+  }
+  .nav nav a {
+    padding: 6px 8px;
+    font-size: 13px;
+  }
   .nav-meta .mono {
     display: none;
   }
@@ -772,5 +783,9 @@ td a.mono {
   .stagger-child {
     opacity: 1 !important;
     transform: none !important;
+  }
+  .bead,
+  .flow-dot {
+    display: none !important;
   }
 }

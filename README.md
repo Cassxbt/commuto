@@ -63,7 +63,7 @@ A move happens only if every gate passes. Each check leaves a `Checked` receipt;
 4. **Held.** That spread has held for `minHold` (at least 30 minutes), measured in timestamps.
 5. **Not too soon.** A move is followed by a 6-hour lockout; refusals back off 1 h, 2 h ... 32 h.
 6. **Still pays.** After Morpho accrues, Commuto quotes again. If the spread closed, it refuses with `SpreadGone` and disarms.
-7. **Lands safely.** The position's LTV must be under the owner's `maxLtv` on both lenders, priced by Morpho's oracle and by Compound's own feeds, taking the higher.
+7. **Lands safely.** The position's LTV must be under the owner's `maxLtv` on the destination lender; when landing on Compound, it takes the higher of Morpho's oracle and Compound's own feeds.
 8. **Known market.** Only the Morpho market fixed at deploy, and only collateral Compound accepts.
 
 ## Evidence
@@ -104,12 +104,12 @@ Deployed before three later safety changes (the LTV cap on the outward leg, Comp
 | R | The owner raises the cap to 100 USDC | | | [`0xbfd6c180`](https://sepolia.basescan.org/tx/0xbfd6c180c91334c1b5cee003a982d8395787b07a2d6ebd66931c041c2fd0cef4) |
 | 8 | `Armed` on the heartbeat | | [`0x89c80dc3`](https://lasna.reactscan.net/tx/0x89c80dc3944702cd6d494b421fb9915d56e6971cb202974b406f6dfa7157137f) | [`0xa850c20d`](https://sepolia.basescan.org/tx/0xa850c20d05e02f77f571cbaff1d78cfd26cc5ecc830ad385a0dc2b254974d198) |
 | 9 | `Waiting` on the heartbeat | | [`0x2914a5c8`](https://lasna.reactscan.net/tx/0x2914a5c8bf8235bc4e7c406f5793908e30bb040dee9e59eed63cac9f7f88aa93) | [`0x83586ea9`](https://sepolia.basescan.org/tx/0x83586ea92cedf4b62f0777bf16e05783dc3576b28d92811a603f68a1c6ac0efa) |
-| 10 | `Moved` to Morpho on the heartbeat: 5.000025 USDC and 0.01 WETH, 420k gas | | [`0x8d9ee8d0`](https://lasna.reactscan.net/tx/0x8d9ee8d0047143c02fbb9d1f0b8c4de048eef45c5b5b998f6c04028fefa833db) | [`0x4f65c0da`](https://sepolia.basescan.org/tx/0x4f65c0da6fe578ab3cdace6b95e43a2f8935fabbf9fa6625c9deae1524fd916c) |
+| 10 | `Moved` to Morpho on the heartbeat: 5.000024 USDC and 0.01 WETH, 420k gas | | [`0x8d9ee8d0`](https://lasna.reactscan.net/tx/0x8d9ee8d0047143c02fbb9d1f0b8c4de048eef45c5b5b998f6c04028fefa833db) | [`0x4f65c0da`](https://sepolia.basescan.org/tx/0x4f65c0da6fe578ab3cdace6b95e43a2f8935fabbf9fa6625c9deae1524fd916c) |
 | 11 | `Held` by the rate trigger, woken by the move's own accrual (5.2 s) | [`0x4f65c0da`](https://sepolia.basescan.org/tx/0x4f65c0da6fe578ab3cdace6b95e43a2f8935fabbf9fa6625c9deae1524fd916c) | [`0xf21681f4`](https://lasna.reactscan.net/tx/0xf21681f4dc6b5b73ce43cf144c0cebffcabb01e2c6ddff0251cf83c386fc5a0c) | [`0xdfbaf348`](https://sepolia.basescan.org/tx/0xdfbaf348dba19a558c37ef918b07d9b78fefc07afad067124b0090aeb83c2521) |
 | 12 | `Held` by the rate trigger, woken by a stranger's supply to the market (0.8 s) | [`0x4147b9eb`](https://sepolia.basescan.org/tx/0x4147b9eb871cb0104599271ab6da5be1d08a7de5e2e23fd14b0853ef1448f1b5) | [`0xacf45b48`](https://lasna.reactscan.net/tx/0xacf45b48f5b2f2b777d05a35b7a6f81408957184521644622b83ac90915e1879) | [`0x43053bb6`](https://sepolia.basescan.org/tx/0x43053bb62ff041816ebcf2cd7382093eaa561ba1e1ca0cdeca3b819c47557f21) |
 <!-- EVIDENCE:END -->
 
-Pair 3 delivered 43 of 43 requested checks (41 heartbeats, 2 rate moves) before it was retired.
+Pair 3 delivered 46 of 46 requested checks (44 heartbeats, 2 rate moves) before it was retired.
 
 ### Speed against a polling keeper
 
@@ -123,7 +123,7 @@ Latency is from the Morpho event to Commuto's callback, both on Base Sepolia's m
 
 Median 1.5 s, n = 12. Heartbeat checks cross Lasna's whole-second clock, so only the rate path is timed.
 
-The baseline is [`bench/poller.py`](bench/poller.py), a keeper that polls the market every 15 s or 60 s. On the same event as pair 4 row 3, Commuto answered in 2.2 s; the 15-second poller noticed after 14 s and the 60-second one after 57 s. On a Base mainnet market over one day, their medians were 6.5 s (n = 26) and 39 s (n = 25), about half the polling period, as expected; one row in each file (307 s and 319 s) is a network outage on the polling machine and is excluded. The raw rows are in [`bench/results/`](bench/results/). A poller's speed is bought with requests; Commuto's comes from the trigger.
+The baseline is [`bench/poller.py`](bench/poller.py), a keeper that polls the market every 15 s or 60 s. On the same event as pair 4 row 3, Commuto answered in 2.2 s; the 15-second poller noticed after 14 s and the 60-second one after 57 s. On a Base mainnet market over ~11 hours, their medians were 6.5 s (n = 26) and 39 s (n = 25), about half the polling period, as expected; one row in each file (307 s and 319 s) is a network outage on the polling machine and is excluded. The raw rows are in [`bench/results/`](bench/results/). A poller's speed is bought with requests; Commuto's comes from the trigger.
 
 ## Verify it yourself
 
@@ -176,7 +176,7 @@ Each delivered check is paid twice: in REACT by the Reactive contract on Lasna, 
 
 - **Measured on testnet:** pair 3's Reactive contract spent about 1.1 lREACT a day, almost all of it on heartbeats.
 - **Estimated for Base mainnet** at 0.0145 gwei and ETH at about $1,330 (2026-12-05): a routine check costs Commuto about 0.0000024 ETH. With the heartbeat on, about 110 checks a day, that is about 0.00026 ETH, roughly $0.35 a day, plus about 1.4 REACT. With only the rate trigger, checks happen only when the rate moves.
-- **Against a spike:** 15 points of APR on a $50,000 loan is $20.50 a day. One day of avoided spike pays for about eight weeks of heartbeat. On a $1,000 loan the heartbeat costs more than it saves, so small loans should run the rate trigger only (`setFeeds(false, true)`).
+- **Against a spike:** 15 points of APR on a $50,000 loan is $20.55 a day. One day of avoided spike pays for about eight weeks of Base callback gas (plus ~1.4 REACT a day on Reactive). On a $1,000 loan the heartbeat costs more than it saves, so small loans should run the rate trigger only (`setFeeds(false, true)`).
 
 ## Risks
 
