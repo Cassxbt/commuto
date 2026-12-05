@@ -50,7 +50,7 @@ contract CommutoReactiveTest is ReactiveTest {
         _registerContract(BASE, address(morpho));
 
         _switchToChain(REACTIVE_CHAIN);
-        rc = new CommutoReactive(BASE, address(morpho), MARKET, RATE_STEP_BPS, MIN_GAP_BLOCKS);
+        rc = new CommutoReactive(address(this), BASE, address(morpho), MARKET, RATE_STEP_BPS, MIN_GAP_BLOCKS);
         _registerContract(REACTIVE_CHAIN, address(rc));
 
         _switchToChain(BASE);
@@ -173,7 +173,8 @@ contract CommutoReactiveTest is ReactiveTest {
     }
 
     function test_nothingIsSentBeforeTheTargetIsSet() public {
-        CommutoReactive fresh = new CommutoReactive(BASE, address(morpho), MARKET, RATE_STEP_BPS, MIN_GAP_BLOCKS);
+        CommutoReactive fresh =
+            new CommutoReactive(address(this), BASE, address(morpho), MARKET, RATE_STEP_BPS, MIN_GAP_BLOCKS);
         _registerContract(REACTIVE_CHAIN, address(fresh));
         _accrue(MARKET, FIVE_PERCENT);
         _emitCron(1000);
@@ -190,12 +191,37 @@ contract CommutoReactiveTest is ReactiveTest {
         vm.expectRevert(CommutoReactive.TargetAlreadySet.selector);
         rc.setTarget(address(1));
 
-        CommutoReactive fresh = new CommutoReactive(BASE, address(morpho), MARKET, RATE_STEP_BPS, MIN_GAP_BLOCKS);
+        CommutoReactive fresh =
+            new CommutoReactive(address(this), BASE, address(morpho), MARKET, RATE_STEP_BPS, MIN_GAP_BLOCKS);
         vm.expectRevert(CommutoReactive.InvalidConfig.selector);
         fresh.setTarget(address(0));
         vm.expectEmit(address(fresh));
         emit CommutoReactive.TargetSet(address(commuto));
         fresh.setTarget(address(commuto));
+    }
+
+    /// Deploy keys and loan wallets differ: the deployer wires the target once, the owner runs it.
+    function test_ownerRunsItAndTheDeployerOnlyWiresIt() public {
+        address loanOwner = makeAddr("loanOwner");
+        CommutoReactive split =
+            new CommutoReactive(loanOwner, BASE, address(morpho), MARKET, RATE_STEP_BPS, MIN_GAP_BLOCKS);
+        vm.deal(address(split), 1 ether);
+
+        vm.prank(loanOwner);
+        vm.expectRevert(CommutoReactive.OnlyOwner.selector);
+        split.setTarget(address(commuto));
+        split.setTarget(address(commuto));
+
+        vm.expectRevert(CommutoReactive.OnlyOwner.selector);
+        split.setFeeds(false, false);
+        vm.expectRevert(CommutoReactive.OnlyOwner.selector);
+        split.withdraw(1 ether);
+
+        vm.startPrank(loanOwner);
+        split.setFeeds(false, false);
+        split.withdraw(1 ether);
+        vm.stopPrank();
+        assertEq(loanOwner.balance, 1 ether);
     }
 
     function test_onlyTheSystemContractCanReact() public {
@@ -206,15 +232,17 @@ contract CommutoReactiveTest is ReactiveTest {
 
     function test_constructorRejectsBadConfig() public {
         vm.expectRevert(CommutoReactive.InvalidConfig.selector);
-        new CommutoReactive(0, address(morpho), MARKET, RATE_STEP_BPS, MIN_GAP_BLOCKS);
+        new CommutoReactive(address(this), 0, address(morpho), MARKET, RATE_STEP_BPS, MIN_GAP_BLOCKS);
         vm.expectRevert(CommutoReactive.InvalidConfig.selector);
-        new CommutoReactive(BASE, address(morpho), MARKET, 0, MIN_GAP_BLOCKS);
+        new CommutoReactive(address(this), BASE, address(morpho), MARKET, 0, MIN_GAP_BLOCKS);
         vm.expectRevert(CommutoReactive.InvalidConfig.selector);
-        new CommutoReactive(BASE, address(0), MARKET, RATE_STEP_BPS, MIN_GAP_BLOCKS);
+        new CommutoReactive(address(this), BASE, address(0), MARKET, RATE_STEP_BPS, MIN_GAP_BLOCKS);
         vm.expectRevert(CommutoReactive.InvalidConfig.selector);
-        new CommutoReactive(BASE, address(morpho), bytes32(0), RATE_STEP_BPS, MIN_GAP_BLOCKS);
+        new CommutoReactive(address(this), BASE, address(morpho), bytes32(0), RATE_STEP_BPS, MIN_GAP_BLOCKS);
         vm.expectRevert(CommutoReactive.InvalidConfig.selector);
-        new CommutoReactive(BASE, address(morpho), MARKET, RATE_STEP_BPS, 0);
+        new CommutoReactive(address(this), BASE, address(morpho), MARKET, RATE_STEP_BPS, 0);
+        vm.expectRevert(CommutoReactive.InvalidConfig.selector);
+        new CommutoReactive(address(0), BASE, address(morpho), MARKET, RATE_STEP_BPS, MIN_GAP_BLOCKS);
     }
 
     function _accrue(bytes32 id, uint256 rate) internal {

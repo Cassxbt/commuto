@@ -22,6 +22,8 @@ contract CommutoReactive is AbstractReactive {
     uint64 public constant CALLBACK_GAS = 1_500_000;
 
     address public immutable owner;
+    /// Points the contract at Commuto once; deploy scripts run as a different key from the owner.
+    address public immutable deployer;
     uint256 public immutable destinationChainId;
     address public immutable morpho;
     bytes32 public immutable marketId;
@@ -45,6 +47,7 @@ contract CommutoReactive is AbstractReactive {
     error InvalidConfig();
 
     constructor(
+        address owner_,
         uint256 destinationChainId_,
         address morpho_,
         bytes32 marketId_,
@@ -52,25 +55,30 @@ contract CommutoReactive is AbstractReactive {
         uint256 minGapBlocks_
     ) payable {
         if (
-            destinationChainId_ == 0 || morpho_ == address(0) || marketId_ == bytes32(0) || rateStepBps == 0
-                || minGapBlocks_ == 0
+            owner_ == address(0) || destinationChainId_ == 0 || morpho_ == address(0) || marketId_ == bytes32(0)
+                || rateStepBps == 0 || minGapBlocks_ == 0
         ) {
             revert InvalidConfig();
         }
-        owner = msg.sender;
+        owner = owner_;
+        deployer = msg.sender;
         destinationChainId = destinationChainId_;
         morpho = morpho_;
         marketId = marketId_;
         rateStep = rateStepBps * 1e14 / 365 days;
         minGapBlocks = minGapBlocks_;
 
-        setFeeds(true, true);
+        _setFeeds(true, true);
     }
 
     /// Every delivered event is billed, even one `react` ignores, and anyone can make Morpho emit
     /// `AccrueInterest`; turning a feed off unsubscribes it so it stops costing anything.
-    function setFeeds(bool heartbeat, bool rateMoves) public {
+    function setFeeds(bool heartbeat, bool rateMoves) external {
         if (msg.sender != owner) revert OnlyOwner();
+        _setFeeds(heartbeat, rateMoves);
+    }
+
+    function _setFeeds(bool heartbeat, bool rateMoves) private {
         if (heartbeat != heartbeatOn) {
             _setSubscription(block.chainid, CRON_EMITTER, CRON1000_TOPIC, REACTIVE_IGNORE, heartbeat);
             heartbeatOn = heartbeat;
@@ -84,7 +92,7 @@ contract CommutoReactive is AbstractReactive {
 
     /// Commuto is deployed after this contract because it pins this address as its only caller.
     function setTarget(address commuto_) external {
-        if (msg.sender != owner) revert OnlyOwner();
+        if (msg.sender != deployer) revert OnlyOwner();
         if (commuto != address(0)) revert TargetAlreadySet();
         if (commuto_ == address(0)) revert InvalidConfig();
         commuto = commuto_;

@@ -40,7 +40,12 @@ contract Deploy is Script {
         require(vm.getChainId() == vm.envUint("REACTIVE_CHAIN_ID"), "REACTIVE_RPC is not REACTIVE_CHAIN_ID");
         vm.startBroadcast();
         rc = new CommutoReactive{value: vm.envUint("RC_FUNDING")}(
-            destChainId, morpho, marketId, vm.envUint("RATE_STEP_BPS"), vm.envUint("MIN_GAP_BLOCKS")
+            vm.envAddress("COMMUTO_OWNER"),
+            destChainId,
+            morpho,
+            marketId,
+            vm.envUint("RATE_STEP_BPS"),
+            vm.envUint("MIN_GAP_BLOCKS")
         );
         vm.stopBroadcast();
 
@@ -67,6 +72,7 @@ contract Deploy is Script {
         rc.setTarget(address(commuto));
         vm.stopBroadcast();
         require(rc.destinationChainId() == destChainId && rc.commuto() == address(commuto), "miswired");
+        require(rc.owner() == commuto.owner(), "Reactive contract and Commuto have different owners");
 
         console.log("CommutoReactive", address(rc));
         console.log("Commuto", address(commuto));

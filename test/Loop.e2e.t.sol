@@ -12,6 +12,10 @@ import {IERC20} from "../src/interfaces/IERC20.sol";
 /// The whole loop on a pinned Base mainnet fork: real Morpho and Comet, the real Omni system
 /// contract and callback proxy (deployed by the library), Reactive heartbeat -> `react` ->
 /// callback -> `Commuto.check` -> the loan moves.
+interface IDebts {
+    function debts(address) external view returns (uint256);
+}
+
 contract LoopE2ETest is ReactiveTest {
     uint256 constant PINNED_BLOCK = 66_105_000;
     uint256 constant REACTIVE_CHAIN = 1597;
@@ -45,7 +49,7 @@ contract LoopE2ETest is ReactiveTest {
         address proxy = _registerChain(BASE);
         _registerContract(BASE, address(MORPHO));
 
-        rc = new CommutoReactive(BASE, address(MORPHO), marketId, 50, 10);
+        rc = new CommutoReactive(address(this), BASE, address(MORPHO), marketId, 50, 10);
         _registerContract(REACTIVE_CHAIN, address(rc));
 
         _switchToChain(BASE);
@@ -108,7 +112,7 @@ contract LoopE2ETest is ReactiveTest {
         vm.prank(owner);
         commuto.register(marketId, 0.8e18, 50, MIN_HOLD, 5_000e6);
 
-        CommutoReactive rogue = new CommutoReactive(BASE, address(MORPHO), marketId, 50, 10);
+        CommutoReactive rogue = new CommutoReactive(address(this), BASE, address(MORPHO), marketId, 50, 10);
         _registerContract(REACTIVE_CHAIN, address(rogue));
         rogue.setTarget(address(commuto));
 
@@ -121,6 +125,39 @@ contract LoopE2ETest is ReactiveTest {
         }
         (uint40 spreadSince,,) = commuto.state();
         assertEq(spreadSince, 0, "the rogue could not even arm the timer");
+    }
+
+    /// Real charging: an unfunded Commuto runs up a debt on the proxy and checks stop arriving;
+    /// a plain transfer plus `coverDebt` brings them back.
+    function test_anUnfundedCommutoStallsUntilItCoversItsDebt() public {
+        _fund(address(rc), 10 ether);
+        vm.txGasPrice(1 gwei);
+        _switchToChain(REACTIVE_CHAIN);
+        _emitCron(1000);
+        _react(FeeMode.Metered);
+        _switchToChain(BASE);
+        address proxy = _getCallbackProxy(BASE);
+        uint256 debt = IDebts(proxy).debts(address(commuto));
+        assertGt(debt, 0, "the first check was charged to an empty balance");
+
+        _switchToChain(REACTIVE_CHAIN);
+        _emitCron(2000);
+        CallbackResult[] memory stalled = _react(FeeMode.Metered);
+        assertGt(stalled.length, 0);
+        for (uint256 i; i < stalled.length; ++i) {
+            assertFalse(stalled[i].success, "no checks while in debt");
+        }
+
+        _switchToChain(BASE);
+        vm.deal(address(commuto), 0.01 ether);
+        commuto.coverDebt();
+        assertEq(IDebts(proxy).debts(address(commuto)), 0);
+
+        _switchToChain(REACTIVE_CHAIN);
+        _emitCron(3000);
+        CallbackResult[] memory resumed = _react(FeeMode.Metered);
+        assertGt(resumed.length, 0);
+        _assertAllDelivered(resumed);
     }
 
     function _tick(uint256 reactiveBlock) internal returns (CallbackResult[] memory results) {
