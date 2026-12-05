@@ -4,9 +4,9 @@ pragma solidity ^0.8.29;
 import {Test, Vm} from "forge-std/Test.sol";
 import {Commuto} from "../src/Commuto.sol";
 import {Mover} from "../src/Mover.sol";
-import {AbstractPayer} from "@reactive/base/AbstractPayer.sol";
-import {AbstractCallback} from "@reactive/base/AbstractCallback.sol";
-import {IPayable} from "@reactive/interfaces/IPayable.sol";
+import {AbstractPayer} from "@reactive/src/base/AbstractPayer.sol";
+import {AbstractCallback} from "@reactive/src/base/AbstractCallback.sol";
+import {IPayable} from "@reactive/src/interfaces/IPayable.sol";
 import {IIrm, IMorpho, Market, MarketParams} from "../src/interfaces/IMorpho.sol";
 import {IComet} from "../src/interfaces/IComet.sol";
 import {IERC20} from "../src/interfaces/IERC20.sol";
@@ -371,6 +371,14 @@ contract CommutoForkTest is Test {
         vm.prank(owner);
         MORPHO.borrow(mp, 1_000e6, 0, owner, owner);
         assertEq(_check(), Commuto.Outcome.Armed, "a re-opened loan waits again");
+    }
+
+    /// The real Base proxy withholds ~130k of the requested limit before calling Commuto.
+    function test_aMoveFitsTheGasTheProxyForwards() public {
+        _check();
+        skip(MIN_HOLD);
+        vm.prank(CALLBACK_PROXY);
+        assertEq(commuto.check{gas: 1_500_000 - 130_000}(reactive), Commuto.Outcome.Moved);
     }
 
     function test_lowGasSkipsWithoutCooldown() public {
