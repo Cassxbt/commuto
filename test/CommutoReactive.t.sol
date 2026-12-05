@@ -213,6 +213,8 @@ contract CommutoReactiveTest is ReactiveTest {
         new CommutoReactive(BASE, address(0), MARKET, RATE_STEP_BPS, MIN_GAP_BLOCKS);
         vm.expectRevert(CommutoReactive.InvalidConfig.selector);
         new CommutoReactive(BASE, address(morpho), bytes32(0), RATE_STEP_BPS, MIN_GAP_BLOCKS);
+        vm.expectRevert(CommutoReactive.InvalidConfig.selector);
+        new CommutoReactive(BASE, address(morpho), MARKET, RATE_STEP_BPS, 0);
     }
 
     function _accrue(bytes32 id, uint256 rate) internal {

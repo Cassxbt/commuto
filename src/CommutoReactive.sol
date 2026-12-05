@@ -17,7 +17,8 @@ contract CommutoReactive is AbstractReactive {
     uint256 private constant CRON1000_TOPIC = 0xe20b31294d84c3661ddc8f423abb9c70310d0cf172aa2714ead78029b325e3f4;
     uint256 private constant ACCRUE_INTEREST_TOPIC =
         uint256(keccak256("AccrueInterest(bytes32,uint256,uint256,uint256)"));
-    /// A move needs ~940k delivered through the proxy; the limit only caps gas, billing follows use.
+    /// Commuto's `MOVE_GAS` gate needs ~775k at the call, and the proxy keeps ~130k of the limit.
+    /// The limit only caps gas; billing follows use.
     uint64 public constant CALLBACK_GAS = 1_500_000;
 
     address public immutable owner;
@@ -50,7 +51,10 @@ contract CommutoReactive is AbstractReactive {
         uint256 rateStepBps,
         uint256 minGapBlocks_
     ) payable {
-        if (destinationChainId_ == 0 || morpho_ == address(0) || marketId_ == bytes32(0) || rateStepBps == 0) {
+        if (
+            destinationChainId_ == 0 || morpho_ == address(0) || marketId_ == bytes32(0) || rateStepBps == 0
+                || minGapBlocks_ == 0
+        ) {
             revert InvalidConfig();
         }
         owner = msg.sender;
