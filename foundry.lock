@@ -10,5 +10,11 @@
       "name": "v0.1.0",
       "rev": "3ade0dcf1d27e67e5783ef807e73a1b9e0c0cce8"
     }
+  },
+  "lib/reactive-test-lib": {
+    "rev": "b1258ef"
+  },
+  "lib/system-smart-contracts": {
+    "rev": "8f7b902700dc1a545d11b87bfb575ac06485224a"
   }
 }
