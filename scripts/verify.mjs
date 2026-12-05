@@ -18,6 +18,7 @@ const REACTIVE = "0x4E8336D49e3A988C5F9ECC3F2bC05E814238F087";
 const COMMUTO = "0xbDCaa73A0F346Bc1727F2cF519a7f390DcD39c86";
 const CALLBACK_PROXY = "0x476F44b11F5C942c58f4c8E3d0300E5710743585";
 const MORPHO = "0xBBBBBbbBBb9cC5e90e3b3Af64bdAF62C37EEFFCb";
+const SYSTEM = "0x8888888888888888888888888888888888888888";
 const BASE_SEPOLIA = 84532n;
 
 // Reproduce with `cast keccak "<event>"` and `cast sig "<error>"`.
@@ -36,6 +37,10 @@ const ERRORS = {
 };
 const OUTCOMES = ["NotRegistered", "NoPosition", "Held", "Armed", "Waiting", "Cooldown", "LowGas", "Moved", "Refused"];
 const TRIGGERS = ["heartbeat", "rate"];
+// The outcome a row claims is its first backticked word, e.g. `Moved`.
+const claimedOutcome = (text) => OUTCOMES.find((o) => o === text.match(/`(\w+)`/)?.[1]) ?? OUTCOMES.find((o) => new RegExp(`\\b${o}\\b`).test(text));
+const claimedTrigger = (text) => (/on the heartbeat/i.test(text) ? "heartbeat" : /by the rate trigger/i.test(text) ? "rate" : undefined);
+const zero = (hex) => words(hex)[0] === 0n;
 
 async function rpc(chain, method, params) {
   const res = await fetch(RPC[chain], {
@@ -91,6 +96,14 @@ async function wiring() {
     const sender = addressOf(await call("base", COMMUTO, "0x1dc18e11"));
     return same(sender, REACTIVE) ? null : `accepts ${sender}`;
   });
+  await check("Reactive contract owes nothing to Reactive", async () =>
+    zero(await call("lasna", SYSTEM, "0x9b6c56ec" + REACTIVE.slice(2).toLowerCase().padStart(64, "0"))) ? null : "in debt");
+  await check("Commuto owes nothing to the callback proxy", async () =>
+    zero(await call("base", CALLBACK_PROXY, "0x9b6c56ec" + COMMUTO.slice(2).toLowerCase().padStart(64, "0"))) ? null : "in debt");
+  await check("Both feeds are on: heartbeat and rate trigger", async () => {
+    const [heartbeat, rate] = await Promise.all([call("lasna", REACTIVE, "0x396d1729"), call("lasna", REACTIVE, "0x58512e56")]);
+    return words(heartbeat)[0] === 1n && words(rate)[0] === 1n ? null : "a feed is off";
+  });
   await check("Both halves have the same owner", async () => {
     const a = addressOf(await call("lasna", REACTIVE, "0x8da5cb5b"));
     const b = addressOf(await call("base", COMMUTO, "0x8da5cb5b"));
@@ -108,7 +121,7 @@ async function callbackRow(label, text, hash, { reactive, commuto }) {
     ]);
     if (!receipt) return "no such transaction";
     if (receipt.status !== "0x1") return "transaction reverted";
-    const claimed = OUTCOMES.find((o) => new RegExp(`\\b${o}\\b`).test(text));
+    const claimed = claimedOutcome(text);
     const checked = logsOf(receipt, commuto, TOPIC.checked)[0];
     if (!checked) return "no Checked event from Commuto";
     if (!same(tx.to, CALLBACK_PROXY)) return `sent to ${tx.to}, not the callback proxy`;
@@ -122,9 +135,11 @@ async function callbackRow(label, text, hash, { reactive, commuto }) {
       if (named && named !== reason) return `refused with ${reason}`;
     }
     if (claimed === "Moved") {
-      const [toComet] = words(logsOf(receipt, commuto, TOPIC.moved)[0]?.data ?? "0x");
-      if (/to Comet/i.test(text) && toComet !== 1n) return "moved to Morpho";
-      if (/to Morpho/i.test(text) && toComet !== 0n) return "moved to Comet";
+      const moved = logsOf(receipt, commuto, TOPIC.moved)[0];
+      if (!moved) return "no Moved event";
+      const [toComet] = words(moved.data);
+      if (/to (Comet|Compound)/i.test(text) && toComet !== 1n) return "moved to Morpho";
+      if (/to Morpho/i.test(text) && toComet !== 0n) return "moved to Compound";
     }
     return null;
   });
@@ -134,10 +149,11 @@ async function requestRow(label, text, hash, { reactive }) {
   await check(`${label} Lasna ${hash.slice(0, 10)}`, async () => {
     const receipt = await rpc("lasna", "eth_getTransactionReceipt", [hash]);
     if (!receipt) return "no such transaction";
+    if (receipt.status !== "0x1") return "transaction reverted";
     const request = logsOf(receipt, reactive, TOPIC.checkRequested)[0];
     if (!request) return "no CheckRequested event from the Reactive contract";
     const trigger = TRIGGERS[Number(words(request.data)[0])];
-    const named = TRIGGERS.find((t) => new RegExp(t, "i").test(text));
+    const named = claimedTrigger(text);
     return named && named !== trigger ? `trigger was ${trigger}` : null;
   });
 }
@@ -146,6 +162,7 @@ async function originRow(label, hash) {
   await check(`${label} origin ${hash.slice(0, 10)}`, async () => {
     const receipt = await rpc("base", "eth_getTransactionReceipt", [hash]);
     if (!receipt) return "no such transaction";
+    if (receipt.status !== "0x1") return "transaction reverted";
     return logsOf(receipt, MORPHO, TOPIC.accrueInterest).length ? null : "no Morpho AccrueInterest event";
   });
 }
@@ -180,7 +197,7 @@ async function evidence() {
         record(label, "reported", "no transaction to check");
         continue;
       }
-      const isCheck = OUTCOMES.some((o) => new RegExp(`\\b${o}\\b`).test(text));
+      const isCheck = Boolean(claimedOutcome(text));
       for (const h of lasna) await (isCheck ? requestRow(label, text, h, pair) : setupRow(label, "lasna", h));
       // In a check row the last Base link is the callback; any before it is the origin transaction.
       const callback = isCheck ? base.pop() : undefined;
