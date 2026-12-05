@@ -96,12 +96,18 @@ abstract contract Mover is IMorphoFlashLoanCallback {
         return _morphoLtv(id, marketParams(id), borrower);
     }
 
-    function _morphoLtv(bytes32 id, MarketParams memory mp, address borrower) private view returns (uint256) {
-        (, uint128 shares, uint128 collateral) = morpho.position(id, borrower);
-        if (shares == 0) return 0;
-        if (collateral == 0) return type(uint256).max;
+    /// Morpho debt in loan-token units, excluding interest accrued since the market's last update.
+    function morphoDebt(bytes32 id, address borrower) public view returns (uint256) {
+        (, uint128 shares,) = morpho.position(id, borrower);
         (,, uint128 totalBorrowAssets, uint128 totalBorrowShares,,) = morpho.market(id);
-        uint256 debt = _toAssetsUp(shares, totalBorrowAssets, totalBorrowShares);
+        return _toAssetsUp(shares, totalBorrowAssets, totalBorrowShares);
+    }
+
+    function _morphoLtv(bytes32 id, MarketParams memory mp, address borrower) private view returns (uint256) {
+        (,, uint128 collateral) = morpho.position(id, borrower);
+        uint256 debt = morphoDebt(id, borrower);
+        if (debt == 0) return 0;
+        if (collateral == 0) return type(uint256).max;
         return debt * 1e54 / (uint256(collateral) * IOracle(mp.oracle).price());
     }
 
